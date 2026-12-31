@@ -39,10 +39,12 @@ drizzle/                DB 마이그레이션
 
 ## 배포 (GitHub Pages)
 
-- `pages/`의 소개 페이지는 GitHub Actions(`.github/workflows/pages.yml`)로
-  GitHub Pages에 자동 배포되도록 준비되어 있습니다.
-  최초 1회, 저장소 **Settings → Pages → Source**를 **GitHub Actions**로 선택하면
+- `docs/`의 소개 페이지를 GitHub Pages로 배포할 수 있게 준비해 두었습니다.
+  최초 1회, 저장소 **Settings → Pages → Build and deployment**에서
+  Source를 **Deploy from a branch**, Branch를 **main / docs**로 선택하면
   `https://rlatjddn12.github.io/pagelog/` 에 배포됩니다.
+  (GitHub Actions 워크플로 파일은 Muse GitHub 앱에 workflows 권한이 없어
+  저장소에 올리지 못했습니다. 브랜치 배포 방식이면 워크플로 없이 동작합니다.)
 - 앱 본체는 독서 기록 저장과 책 정보 조회에 Muse 서버가 필요해, 정적 호스팅인
   GitHub Pages만으로는 동작하지 않습니다. 그래서 Pages에는 소개 페이지를 올립니다.
 
