@@ -6,10 +6,11 @@
 
 export const SYNCED_FILE_HASHES: Record<string, string> = {
   "client/index.html": "7863b5eb7ed4a8d9b14dcb63acd3eb300f6101da868292e6928566fc158ca4f2",
-  "client/src/App.tsx": "4ed208b28c10ba8c276268ff4c975ed3c449e148e0447ac9f11bfa76d3e634f0",
-  "client/src/BookPile.tsx": "0fcc8c7e4e93aa0b64f0513f15d3ae589d032e9d5c9c7ce5fadbf5014b980567",
+  "client/src/App.tsx": "b31ddeee0465e43e6f21c278fd5b349d051d03f44123c481d31de8e7b53b6aad",
+  "client/src/BookPile.tsx": "f4664a4e34d03965cb60f416be1eb94c4c86482f2ed7802c62e28e36c5901279",
   "client/src/Confetti.tsx": "0f4f772f2dc21de21950946c499b131b9434fcfead989758701339077cb11da7",
   "client/src/Leaderboard.tsx": "bef6b59686cbd8c4874413b590741c8cd83fad8898e79f87c833661733eb3cc7",
+  "client/src/ReadingNow.tsx": "2ba88d86b99be6f6bb3b0e84f2e6b696a9bb93843dfb19ca224160684e0e25d2",
   "client/src/Scanner.tsx": "8fe2f745553ca04f390004d72cd07995278222ed6671e89fbc0c127bb45e4fbe",
   "client/src/api.ts": "b37eff4d0ae161ae983d7fe49eab48f352dd64b832deb93d6298d7e689885f69",
   "client/src/globals.d.ts": "35d26ea66c86da9701e4f4b467913481ffeae910761cea34c775c5dacb7f8eaa",
@@ -28,5 +29,5 @@ export const SYNCED_FILE_HASHES: Record<string, string> = {
   "drizzle/0002_reading_records_schema.sql": "601b247d4762b5aa9b12aabded995d964da55e94256012b14c32b7e0f947b583",
   "drizzle/0003_add_language_category_current_page.sql": "a3843d067914388a0c7aa2baa4162d343efbffc73b258042a460c7cedbbc8945",
   "drizzle/meta/_journal.json": "65dab89fa64f3b75793bcf8a54a0f9994e8c4230191feabd687a91f2c9468a39",
-  "scripts/update-synced-version.mjs": "21ff1b74223d7a1696802a74b7e60d311c464e75fe61a50254df5ca9a1515a2f"
+  "scripts/update-synced-version.mjs": "e3442ef3a4e394db46098ad933ec08cec193f55063ae943fdc14a1a6e8a6ea09"
 };
