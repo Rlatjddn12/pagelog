@@ -103,6 +103,7 @@ function makeCtx(db: Database): Ctx {
     db: () => withBatch as never,
     blobs,
     invalidateQueries() {},
+    agent: { spawnTask: () => Promise.reject(new Error("웹앱에서는 쓸 수 없어요.")) },
   };
 }
 

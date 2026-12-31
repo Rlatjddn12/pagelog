@@ -14,6 +14,9 @@ export type Ctx = {
     getUrl(key: string): Promise<string>;
   };
   invalidateQueries(): void;
+  // Muse 앱에만 있는 기능. 웹앱에는 없으므로 부르는 액션을 화면에서 숨긴다.
+  viewer?: { isOwner: boolean };
+  agent: { spawnTask(...args: any[]): Promise<any> };
 };
 
 export type Action<Req extends z.ZodType, Res extends z.ZodType> = {

@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "../client/src/api";
 import { App } from "../client/src/App";
+import { platform } from "../client/src/platform";
 import "../client/src/theme.css";
 import "./web.css";
 import { AppMenu, Welcome } from "./Shell";
@@ -11,6 +12,7 @@ import "./recognize";
 import { runAction } from "./run";
 
 setActionRunner(runAction);
+platform.updatesItself = true;
 
 const PREVIEW = process.env.PAGELOG_PREVIEW === "1";
 

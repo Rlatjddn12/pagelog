@@ -30,6 +30,7 @@ import {
   Palette,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   ScanBarcode,
   ScrollText,
@@ -46,6 +47,7 @@ import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { BookPile } from "./BookPile";
 import { Confetti } from "./Confetti";
+import { platform } from "./platform";
 import { Scanner } from "./Scanner";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -55,6 +57,7 @@ type Child = State["children"][number];
 type RecordItem = State["records"][number];
 type Status = RecordItem["status"];
 type Lookup = ApiResponse<typeof api, "lookupIsbn">;
+type VersionCheck = ApiResponse<typeof api, "checkLatestVersion">;
 
 const STATUS_LABEL: Record<Status, string> = {
   done: "다 읽었어요",
@@ -181,6 +184,38 @@ export function App() {
     [lookup],
   );
 
+  // 앱을 열 때마다 GitHub에 새 버전이 있는지 확인한다.
+  const version = useQuery({
+    queryKey: ["version-check"],
+    queryFn: () => api.checkLatestVersion({}),
+    enabled: !platform.updatesItself,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const syncLatest = useMutation({
+    mutationFn: () => api.requestLatestSync({}),
+    onSuccess: (result) => {
+      showToast(result.message);
+      queryClient.invalidateQueries({ queryKey: ["version-check"] });
+    },
+    onError: (error) => showToast(error.message),
+  });
+  const recheckVersion = useMutation({
+    mutationFn: () => api.checkLatestVersion({ force: true }),
+    onSuccess: (result) => {
+      queryClient.setQueryData(["version-check"], result);
+      showToast(
+        result.status === "update-available"
+          ? "새 버전이 있어요."
+          : result.status === "up-to-date"
+            ? "최신 버전이에요."
+            : "버전을 확인하지 못했어요.",
+      );
+    },
+    onError: () => showToast("버전을 확인하지 못했어요."),
+  });
+
   const children = state.data?.children ?? [];
   const records = state.data?.records ?? [];
   // '모두' 없이 항상 한 사람씩 본다. 고른 사람이 없거나 지워졌으면 첫 사람으로.
@@ -299,26 +334,59 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-3xl px-4 pb-safe-offset-32">
-        {/* 책장 / 통계 탭 */}
-        <div className="mt-1 grid grid-cols-3 border-b-2 border-[var(--border)]" role="tablist" aria-label="보기 선택">
-          <TabButton
-            active={tab === "shelf"}
-            onClick={() => setTab("shelf")}
-            icon={<Library size={18} />}
-            label="책장"
-          />
-          <TabButton
-            active={tab === "badges"}
-            onClick={() => setTab("badges")}
-            icon={<Medal size={18} />}
-            label="독서 배지"
-          />
-          <TabButton
-            active={tab === "stats"}
-            onClick={() => setTab("stats")}
-            icon={<BarChart3 size={18} />}
-            label="독서 통계"
-          />
+        <VersionBanner
+          version={version.data ?? null}
+          syncPending={syncLatest.isPending}
+          onSync={() => syncLatest.mutate()}
+        />
+
+        {/* 책장 / 통계 탭 + 최신 버전 상태 */}
+        <div className="mt-1 flex items-center border-b-2 border-[var(--border)]">
+          <div className="grid flex-1 grid-cols-3" role="tablist" aria-label="보기 선택">
+            <TabButton
+              active={tab === "shelf"}
+              onClick={() => setTab("shelf")}
+              icon={<Library size={18} />}
+              label="책장"
+            />
+            <TabButton
+              active={tab === "badges"}
+              onClick={() => setTab("badges")}
+              icon={<Medal size={18} />}
+              label="독서 배지"
+            />
+            <TabButton
+              active={tab === "stats"}
+              onClick={() => setTab("stats")}
+              icon={<BarChart3 size={18} />}
+              label="독서 통계"
+            />
+          </div>
+          {!platform.updatesItself && version.data?.status !== "update-available" && (
+            <div className="flex shrink-0 items-center gap-1 pl-1 text-xs text-[var(--dim)]">
+              <span className="whitespace-nowrap">
+                {version.isPending || recheckVersion.isPending
+                  ? "확인 중…"
+                  : version.data?.status === "up-to-date"
+                    ? "최신 버전이에요"
+                    : "확인 못 했어요"}
+              </span>
+              <button
+                type="button"
+                aria-label="새 버전 확인"
+                onClick={() => recheckVersion.mutate()}
+                disabled={version.isPending || recheckVersion.isPending}
+                className="flex h-7 w-7 min-h-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] disabled:opacity-50"
+              >
+                <RefreshCw
+                  size={13}
+                  className={
+                    version.isPending || recheckVersion.isPending ? "animate-spin" : undefined
+                  }
+                />
+              </button>
+            </div>
+          )}
         </div>
 
         {state.isPending && <p className="py-16 text-center text-[var(--dim)]">책장을 여는 중이에요…</p>}
@@ -584,6 +652,84 @@ export function App() {
       )}
     </div>
   );
+}
+
+// 앱을 열 때 GitHub 최신 버전과 비교해, 새 버전이 있으면 업데이트 배너를 띄운다.
+// 최신이거나 확인 중일 때는 탭 줄 오른쪽의 작은 상태 표시로 충분하다.
+function VersionBanner({
+  version,
+  syncPending,
+  onSync,
+}: {
+  version: VersionCheck | null;
+  syncPending: boolean;
+  onSync: () => void;
+}) {
+  if (version?.status === "update-available") {
+    const commit = version.latestCommit;
+    const commitDate = commit?.date
+      ? new Date(commit.date).toLocaleString("ko-KR", {
+          month: "long",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "";
+    return (
+      <section
+        aria-label="새 버전 알림"
+        className="mt-3 rounded-2xl border border-[var(--brass)]/70 bg-[var(--surface)] px-4 py-3 shadow-sm"
+      >
+        <div className="flex items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]">
+            <RefreshCw size={18} className={syncPending ? "animate-spin" : undefined} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-lg leading-snug">새 버전이 있어요</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-[var(--dim)]">
+              {commit?.message ? `“${commit.message}”` : "다른 곳에서 고친 내용이 있어요."}
+              {commitDate ? ` · ${commitDate}` : ""}
+              {version.changedFiles.length > 0
+                ? ` · 바뀐 파일 ${version.changedFiles.length}개`
+                : ""}
+            </p>
+            {version.syncRequested ? (
+              <p className="mt-2 text-sm font-medium text-[var(--accent)]">
+                업데이트를 요청했어요. 완료되면 앱을 다시 열어 주세요.
+              </p>
+            ) : version.canRequestSync ? (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onSync}
+                  disabled={syncPending}
+                  className="rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-60"
+                >
+                  {syncPending ? "요청하는 중…" : "최신 버전으로 업데이트"}
+                </button>
+                {commit && (
+                  <a
+                    href={commit.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--dim)]"
+                  >
+                    GitHub에서 보기
+                  </a>
+                )}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-[var(--dim)]">
+                Muse에게 “업데이트 해”라고 말하면 최신 버전으로 반영해요.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return null;
 }
 
 function ChildPill({
