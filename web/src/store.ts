@@ -33,7 +33,7 @@ function openIdb(): Promise<IDBDatabase> {
   return idbPromise;
 }
 
-async function read<T>(store: "main" | "blobs", key: string): Promise<T | undefined> {
+export async function read<T>(store: "main" | "blobs", key: string): Promise<T | undefined> {
   const idb = await openIdb();
   return new Promise((resolve, reject) => {
     const req = idb.transaction(store).objectStore(store).get(key);
@@ -42,7 +42,7 @@ async function read<T>(store: "main" | "blobs", key: string): Promise<T | undefi
   });
 }
 
-async function write(run: (tx: IDBTransaction) => void): Promise<void> {
+export async function write(run: (tx: IDBTransaction) => void): Promise<void> {
   const idb = await openIdb();
   return new Promise((resolve, reject) => {
     const tx = idb.transaction(["main", "blobs"], "readwrite");
@@ -70,6 +70,9 @@ function migrate(db: Database): boolean {
 
 const blobUrls = new Map<string, string>();
 
+/** 이 기기에 아직 없는 표지. 가족 책장에서는 sync.ts가 뒤이어 받아 온다. */
+export const missingCovers = new Set<string>();
+
 /** 표지 이미지 보관함 */
 export const blobs: Ctx["blobs"] = {
   async put(key, bytes, { contentType }) {
@@ -82,7 +85,10 @@ export const blobs: Ctx["blobs"] = {
     const cached = blobUrls.get(key);
     if (cached) return cached;
     const blob = await read<StoredBlob>("blobs", key);
-    if (!blob) throw new Error("표지가 없어요.");
+    if (!blob) {
+      missingCovers.add(key);
+      throw new Error("표지가 없어요.");
+    }
     const url = URL.createObjectURL(new Blob([blob.bytes], { type: blob.type }));
     blobUrls.set(key, url);
     return url;
@@ -109,32 +115,46 @@ function makeCtx(db: Database): Ctx {
 
 // 탭을 두 개 열어도 서로 덮어쓰지 않도록, 한 번에 한 작업만 DB를 연다.
 let queue: Promise<unknown> = Promise.resolve();
-function exclusive<T>(run: () => Promise<T>): Promise<T> {
+export function exclusive<T>(run: () => Promise<T>): Promise<T> {
   if (navigator.locks) return navigator.locks.request("pagelog-db", run) as Promise<T>;
   const next = queue.then(run, run);
   queue = next.catch(() => undefined);
   return next;
 }
 
-/** 저장된 DB를 열어 작업하고, 바뀐 내용이 있을 때만 저장한다. */
-export function withDb<T>(run: (ctx: Ctx) => Promise<T>): Promise<T> {
+/** DB 파일 하나를 열어 작업하고, 바뀐 파일을 돌려준다. 저장은 하지 않는다. */
+export async function applyTo<T>(
+  saved: Uint8Array | undefined,
+  run: (ctx: Ctx) => Promise<T>,
+): Promise<{ result: T; bytes: Uint8Array | null }> {
+  const SQL = await loadSql();
+  const db = new SQL.Database(saved);
+  try {
+    const migrated = migrate(db);
+    const changes = () => db.exec("SELECT total_changes()")[0]?.values[0]?.[0];
+    const before = changes();
+    const result = await run(makeCtx(db));
+    return { result, bytes: migrated || before !== changes() ? db.export() : null };
+  } finally {
+    db.close();
+  }
+}
+
+/** 이 기기의 DB에 작업하고 저장한다. extra로 같은 순간에 함께 저장할 것을 더할 수 있다. */
+export function withDb<T>(
+  run: (ctx: Ctx) => Promise<T>,
+  extra?: (result: T) => Promise<(tx: IDBTransaction) => void>,
+): Promise<T> {
   return exclusive(async () => {
-    const SQL = await loadSql();
-    const saved = await read<Uint8Array>("main", "db");
-    const db = new SQL.Database(saved);
-    try {
-      const migrated = migrate(db);
-      const before = db.exec("SELECT total_changes()")[0]?.values[0]?.[0];
-      const result = await run(makeCtx(db));
-      const after = db.exec("SELECT total_changes()")[0]?.values[0]?.[0];
-      if (migrated || before !== after) {
-        const bytes = db.export();
-        await write((tx) => tx.objectStore("main").put(bytes, "db"));
-      }
-      return result;
-    } finally {
-      db.close();
+    const { result, bytes } = await applyTo(await read<Uint8Array>("main", "db"), run);
+    const more = await extra?.(result);
+    if (bytes || more) {
+      await write((tx) => {
+        if (bytes) tx.objectStore("main").put(bytes, "db");
+        more?.(tx);
+      });
     }
+    return result;
   });
 }
 
@@ -148,14 +168,14 @@ type Backup = {
   covers: { key: string; type: string; data: string }[];
 };
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let text = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
     text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   }
   return btoa(text);
 }
-function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }
 

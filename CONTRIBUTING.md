@@ -46,6 +46,9 @@
 ## 두 앱이 함께 쓰는 코드
 
 - `client/`, `server/`, `drizzle/`를 고치면 Muse 미니앱과 웹앱 양쪽에 반영됩니다.
+- 웹앱의 가족 책장은 `server/src/actions.ts`의 액션을 다른 기기에서 다시 실행해 맞춥니다.
+  액션 이름이나 인자를 바꾸면 `web/src/sync.ts`도 확인합니다. 읽기만 하는 액션을
+  새로 만들면 `web/src/run.ts`의 `READ_ONLY`에 추가합니다.
 - `client/`에 새 npm 패키지를 쓰면 `web/package.json`에도 추가해야 배포가 됩니다.
 - DB를 바꿀 때는 `drizzle/`에 새 파일을 추가하고 `_journal.json`에도 적습니다.
   이미 있는 파일은 고치지 않습니다. 사용자 기기의 기록이 깨집니다.

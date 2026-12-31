@@ -4,17 +4,18 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "../client/src/api";
 import { App } from "../client/src/App";
+import { PREVIEW } from "./preview";
 import { platform } from "../client/src/platform";
 import "../client/src/theme.css";
 import "./web.css";
 import { AppMenu, Welcome } from "./Shell";
 import "./recognize";
 import { runAction } from "./run";
+import { keepInSync } from "./sync";
 
 setActionRunner(runAction);
 platform.updatesItself = true;
 
-const PREVIEW = process.env.PAGELOG_PREVIEW === "1";
 
 function Root() {
   const state = useQuery({ queryKey: ["state"], queryFn: () => api.getState({}) });
@@ -24,7 +25,7 @@ function Root() {
     <>
       {PREVIEW && (
         <p className="bg-[var(--brass-bright)] px-4 py-2 text-center text-base font-semibold text-[#2a1a10]">
-          미리보기예요. 예시 책이 들어 있고 카메라와 책 정보 찾기는 꺼져 있어요.
+          미리보기예요. 예시 책이 들어 있고 카메라, 책 정보 찾기, 가족 공유는 꺼져 있어요.
         </p>
       )}
       <App />
@@ -34,6 +35,7 @@ function Root() {
 }
 
 if (PREVIEW) await (await import("./sample")).addSamples();
+else keepInSync();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

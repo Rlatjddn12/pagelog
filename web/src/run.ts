@@ -1,10 +1,14 @@
 // 화면이 부른 액션을 기기 안에서 실행한다.
 import { eq } from "drizzle-orm";
-import type { ActionsModule } from "@hatch/space-sdk";
+import type { ActionsModule, Ctx } from "@hatch/space-sdk";
 import { Actions, normalizeIsbn } from "../server/src/actions";
 import * as schema from "../server/src/schema";
 import { lookupOnWeb } from "./lookup";
 import { withDb } from "./store";
+import { fetchMissingCovers, runAndQueue } from "./sync";
+
+// 기록을 바꾸지 않는 액션. 나머지는 가족 책장에도 전한다.
+const READ_ONLY = new Set(["getState", "lookupIsbn", "checkLatestVersion"]);
 
 export async function runAction(name: string, args: unknown): Promise<unknown> {
   const action = (Actions as ActionsModule)[name];
@@ -25,5 +29,11 @@ export async function runAction(name: string, args: unknown): Promise<unknown> {
       return action.response.parse(await lookupOnWeb(isbn));
     }
   }
-  return action.response.parse(await withDb((ctx) => action.handler(ctx, input)));
+  const run = (ctx: Ctx) => action.handler(ctx, input);
+  if (!READ_ONLY.has(name)) {
+    return action.response.parse(await runAndQueue(name, input as Record<string, unknown>, run));
+  }
+  const result = await withDb(run);
+  if (name === "getState") void fetchMissingCovers();
+  return action.response.parse(result);
 }

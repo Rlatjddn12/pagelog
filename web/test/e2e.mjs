@@ -55,6 +55,42 @@ await context.route(/aladin\.co\.kr\/ttb/, (r) => {
 });
 await context.route(/fonts\.googleapis|jsdelivr/, (r) => r.continue().catch(() => {}));
 
+// 가족 책장 서버. LIVE=1이면 진짜 Supabase를 쓰고, 아니면 같은 규칙의 가짜를 쓴다.
+const families = new Map();
+const calls = {
+  family_create: (a) => (families.set(a.p_code, { version: 1, db: a.p_db, covers: {} }), 1),
+  family_pull: (a) => {
+    const f = families.get(a.p_code);
+    return f ? [{ version: f.version, db: f.version === a.p_known ? null : f.db }] : [];
+  },
+  family_push: (a) => {
+    const f = families.get(a.p_code);
+    if (!f || f.version !== a.p_expected) return null;
+    f.db = a.p_db;
+    return ++f.version;
+  },
+  family_put_cover: (a) => ((families.get(a.p_code).covers[a.p_key] ??= { type: a.p_type, data: a.p_data }), true),
+  family_get_cover: (a) => [families.get(a.p_code).covers[a.p_key]].filter(Boolean),
+};
+const offline = new Set();
+async function setOffline(target, off) {
+  if (off) offline.add(target);
+  else offline.delete(target);
+  await target.setOffline(off);
+}
+async function useFamilyServer(target) {
+  if (process.env.LIVE) return;
+  await target.route(/supabase\.co/, (r) => {
+    // 가로챈 요청은 setOffline을 따르지 않으므로 직접 끊는다.
+    if (offline.has(target)) return r.abort("internetdisconnected");
+    const name = new URL(r.request().url()).pathname.split("/").pop();
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers });
+    return r.fulfill({ json: calls[name](r.request().postDataJSON()), headers });
+  });
+}
+await useFamilyServer(context);
+
 const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
 const step = async (name, run) => {
   await run();
@@ -165,6 +201,78 @@ try {
     await page.getByRole("button", { name: "불러오기", exact: true }).click();
     await page.getByText("3권 ·").waitFor();
   });
+  await step("가족 책장: 두 기기가 합쳐지고 서로 맞춰진다", async () => {
+    await page.getByRole("button", { name: "백업과 설정" }).click();
+    await page.getByRole("button", { name: "가족 책장 만들기" }).click();
+    const code = await page.getByTestId("family-code").innerText();
+    if (process.env.LIVE) console.log("가족 코드", code);
+    await shot("8-family");
+    await page.getByRole("button", { name: "닫기" }).click();
+    await page.getByText("가족 책장과 맞춰졌어요").waitFor();
+
+    // 이미 기록이 있는 두 번째 폰
+    const other = await browser.newContext({ ...devices["Pixel 7"], defaultBrowserType: undefined, locale: "ko-KR" });
+    await useFamilyServer(other);
+    await other.route(/kyobobook|openlibrary|aladin/, (r) => r.abort());
+    // 가짜 카메라가 바코드를 먼저 읽어 직접 입력을 가로채지 않게 끈다
+    await other.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("off", "NotAllowedError"));
+    });
+    const phone = await other.newPage();
+    phone.setDefaultTimeout(8000);
+    phone.on("pageerror", (e) => errors.push(e.message));
+    const write = async (target, isbn, title) => {
+      await target.getByRole("button", { name: "바코드 찍고 책장에 꽂기" }).click();
+      await target.getByLabel("ISBN 직접 입력").fill(isbn);
+      await target.getByRole("button", { name: "찾기", exact: true }).click();
+      await target.getByLabel("제목", { exact: true }).fill(title);
+      await target.getByRole("button", { name: "책장에 꽂기", exact: true }).click();
+      await target.getByRole("button", { name: `${title} 기록 보기` }).waitFor();
+      await target.waitForTimeout(1700);
+      const party = target.getByRole("button", { name: "좋아!" });
+      if (await party.isVisible()) await party.click();
+    };
+    await phone.goto(url);
+    await phone.getByLabel("누구의 책장인가요?").fill("동생");
+    await phone.getByRole("button", { name: "책장 만들기" }).click();
+    await write(phone, "9788983920775", "동생 책");
+    await phone.goto(`${url}#family=${code}`);
+    await phone.reload();
+    await phone.getByRole("button", { name: "들어가기" }).click();
+    await phone.getByTestId("family-code").waitFor();
+    await phone.getByRole("button", { name: "닫기" }).click();
+    await phone.getByRole("tab", { name: "테스트", exact: true }).click();
+    await phone.getByText("3권 ·").waitFor();
+    // 이 폰에는 없던 표지도 가족 책장에서 받아 온다
+    await phone.getByAltText("아몬드 표지").first().waitFor();
+    await phone.getByText("가족 책장과 맞춰졌어요").waitFor();
+
+    // 첫 폰에 동생 기록이 나타난다. 새로고침 대신 화면으로 돌아온 것처럼 알린다.
+    const wake = (target) => target.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await wake(page);
+    await page.getByRole("tab", { name: "동생", exact: true }).click();
+    await page.getByRole("button", { name: "동생 책 기록 보기" }).waitFor();
+
+    // 인터넷이 끊긴 사이 두 폰이 같은 책장에 따로 기록해도 둘 다 남는다
+    await setOffline(other, true);
+    await write(phone, "9788936456788", "오프라인 책");
+    await phone.getByText("인터넷이 연결되면 가족과 맞출게요").waitFor();
+    await page.getByRole("tab", { name: "테스트", exact: true }).click();
+    await write(page, "9791190090018", "온라인 책");
+    await page.getByText("가족 책장과 맞춰졌어요").waitFor();
+    await setOffline(other, false);
+    await phone.getByText("가족 책장과 맞춰졌어요").waitFor();
+    await wake(page);
+    for (const target of [page, phone]) {
+      await target.getByRole("tab", { name: "테스트", exact: true }).click();
+      for (const title of ["온라인 책", "오프라인 책", "아몬드"]) {
+        await target.getByRole("button", { name: `${title} 기록 보기` }).waitFor();
+      }
+    }
+    await shot("9-synced");
+    await other.close();
+  });
+
   assert.deepEqual(errors, []);
   console.log("모두 통과");
 } catch (error) {

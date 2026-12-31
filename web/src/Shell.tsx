@@ -1,13 +1,18 @@
 // 진짜 앱에만 필요한 화면: 첫 시작, 백업·복원, 책 조회 설정.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Download, KeyRound, Upload, X } from "lucide-react";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { BookOpen, Download, KeyRound, Share2, Upload, Users, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { api } from "../client/src/api";
 import { getAladinKey, setAladinKey } from "./lookup";
 import { createBackup, parseBackup, type ParsedBackup } from "./store";
+import { formatCode, inviteLink, joinFamily, leaveFamily, normalizeCode, startFamily, syncStatus } from "./sync";
+import { PREVIEW } from "./preview";
 
 const buttonClass =
   "flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)] disabled:opacity-60";
+const useSync = () => useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
+const codeFromLink = () => normalizeCode(location.hash.startsWith("#family=") ? location.hash : "");
+
 const inputClass =
   "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[var(--text)]";
 
@@ -56,11 +61,142 @@ export function Welcome() {
           )}
         </form>
         <p className="mt-4 text-center text-base opacity-75">가족은 나중에 더 추가할 수 있어요</p>
-        <div className="mt-8">
+        <div className="mt-8 rounded-2xl bg-black/25 p-4">
+          <JoinFamily />
+        </div>
+        <div className="mt-4">
           <RestoreButton label="백업 파일로 이어서 쓰기" subtle />
         </div>
       </div>
     </main>
+  );
+}
+
+/** 가족에게 받은 코드나 링크로 들어가기 */
+function JoinFamily() {
+  const [text, setText] = useState(() => {
+    const code = codeFromLink();
+    return code ? formatCode(code) : "";
+  });
+  const code = normalizeCode(text);
+  const join = useMutation({
+    mutationFn: (value: string) => joinFamily(value),
+    onSuccess: () => history.replaceState(null, "", location.pathname),
+  });
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (code) join.mutate(code);
+      }}
+    >
+      <label htmlFor="family-code" className="mb-1.5 flex items-center gap-1.5 text-lg font-semibold">
+        <Users size={17} /> 가족에게 받은 코드가 있나요?
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="family-code"
+          value={text}
+          placeholder="ABCD-EFGH-…"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          onChange={(e) => {
+            setText(e.target.value);
+            join.reset();
+          }}
+          className={`${inputClass} min-w-0 flex-1`}
+        />
+        <button
+          type="submit"
+          disabled={!code || join.isPending}
+          className="shrink-0 rounded-xl bg-[var(--brass)] px-4 text-lg font-semibold text-[#2a1a10] disabled:opacity-50"
+        >
+          {join.isPending ? "여는 중…" : "들어가기"}
+        </button>
+      </div>
+      {join.isError && (
+        <p role="alert" className="mt-2 text-base">
+          {join.error.message === "not found"
+            ? "그 코드의 가족 책장이 없어요. 코드를 다시 확인해 주세요."
+            : "연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요."}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function FamilySection() {
+  const status = useSync();
+  const [note, setNote] = useState("");
+  const [leaving, setLeaving] = useState(false);
+  const start = useMutation({ mutationFn: startFamily });
+  if (PREVIEW) {
+    return (
+      <Section title="가족과 함께 쓰기">
+        <p className="mt-1 text-[var(--dim)]">배포한 앱에서 가족 책장을 만들고 초대 링크를 보낼 수 있어요.</p>
+      </Section>
+    );
+  }
+  if (!status.code) {
+    return (
+      <Section title="가족과 함께 쓰기">
+        <p className="mb-3 mt-1 leading-relaxed text-[var(--dim)]">
+          가족 책장을 만들면 가족 폰끼리 기록이 자동으로 맞춰져요. 이 기기의 기록은 그대로 들어가요.
+        </p>
+        <button type="button" disabled={start.isPending} onClick={() => start.mutate()} className={buttonClass}>
+          <Users size={18} /> {start.isPending ? "만드는 중이에요…" : "가족 책장 만들기"}
+        </button>
+        {start.isError && <p role="alert" className="mt-2">만들지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.</p>}
+        <div className="mt-4">
+          <JoinFamily />
+        </div>
+      </Section>
+    );
+  }
+  const code = status.code;
+  async function share() {
+    const url = inviteLink(code);
+    try {
+      if (navigator.share) await navigator.share({ title: "페이지로그 가족 책장", url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setNote("초대 링크를 복사했어요. 가족에게 붙여넣어 보내 주세요.");
+      }
+    } catch (error) {
+      if ((error as Error).name !== "AbortError") setNote("링크를 보내지 못했어요. 위의 코드를 직접 알려 주세요.");
+    }
+  }
+  return (
+    <Section title="가족 책장">
+      <p className="mt-1 text-[var(--dim)]">가족 코드</p>
+      <p data-testid="family-code" className="select-all text-2xl font-bold tracking-wide">{formatCode(code)}</p>
+      <p className="mb-3 mt-1 leading-relaxed text-[var(--dim)]">
+        코드를 아는 사람은 누구나 기록을 보고 고칠 수 있으니 가족에게만 보내 주세요.
+      </p>
+      <button type="button" onClick={() => void share()} className={buttonClass}>
+        <Share2 size={18} /> 가족에게 초대 링크 보내기
+      </button>
+      {note && <p role="status" className="mt-2">{note}</p>}
+      {leaving ? (
+        <div className="mt-3 rounded-xl bg-[var(--surface-alt)] p-3">
+          <p>
+            이 기기만 연결이 끊겨요. 다시 들어오려면 위의 코드가 필요해요.
+            {status.waiting > 0 && " 아직 가족에게 전하지 못한 기록은 이 기기에만 남아요."}
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setLeaving(false)} className="rounded-lg border border-[var(--border)]">취소</button>
+            <button type="button" onClick={() => void leaveFamily().then(() => setLeaving(false))} className="rounded-lg bg-[#a03a2a] font-semibold text-white">
+              연결 끊기
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setLeaving(true)} className="mt-2 w-full underline underline-offset-4">
+          이 기기 연결 끊기
+        </button>
+      )}
+    </Section>
   );
 }
 
@@ -121,11 +257,23 @@ function RestoreButton({ label, subtle = false }: { label: string; subtle?: bool
 }
 
 export function AppMenu() {
-  const [open, setOpen] = useState(false);
+  const status = useSync();
+  // 이미 쓰던 기기에서 초대 링크를 열면 들어가기 화면을 바로 보여준다.
+  const [open, setOpen] = useState(() => codeFromLink() !== null);
   return (
     <>
       <footer className="mx-auto -mt-20 max-w-3xl px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] text-center text-base text-[var(--dim)]">
-        <p>기록은 이 기기에만 저장돼요</p>
+        <p role={status.state === "error" ? "alert" : undefined}>
+          {!status.code
+            ? "기록은 이 기기에만 저장돼요"
+            : status.state === "error"
+              ? status.message
+              : status.state === "offline"
+                ? `인터넷이 연결되면 가족과 맞출게요${status.waiting > 0 ? ` (기다리는 변경 ${status.waiting}개)` : ""}`
+                : status.state === "syncing"
+                  ? "가족 책장에 전하는 중이에요…"
+                  : "가족 책장과 맞춰졌어요"}
+        </p>
         <button type="button" onClick={() => setOpen(true)} className="mt-1 px-3 font-semibold text-[var(--text)] underline underline-offset-4">
           백업과 설정
         </button>
@@ -145,6 +293,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const sync = useSync();
   const ref = useRef<HTMLDialogElement>(null);
   const [key, setKey] = useState(getAladinKey);
   const [message, setMessage] = useState("");
@@ -181,17 +330,23 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
+      <FamilySection />
+
       <Section title="기록 백업">
         <p className="mb-3 mt-1 leading-relaxed text-[var(--dim)]">
-          브라우저 데이터를 지우거나 폰을 바꾸면 기록이 사라져요. 가끔 파일로 저장해 두세요.
+          {sync.code
+            ? "만약을 위해 가끔 파일로도 저장해 두세요. 불러오기는 가족 기록을 덮어쓰지 않도록 연결을 끊은 뒤에만 할 수 있어요."
+            : "브라우저 데이터를 지우거나 폰을 바꾸면 기록이 사라져요. 가끔 파일로 저장해 두세요."}
         </p>
         <button type="button" disabled={backup.isPending} onClick={() => backup.mutate()} className={buttonClass}>
           <Download size={18} /> 백업 파일 저장
         </button>
         {backup.isError && <p role="alert" className="mt-2">백업 파일을 만들지 못했어요.</p>}
-        <div className="mt-2">
-          <RestoreButton label="백업 파일 불러오기" />
-        </div>
+        {!sync.code && (
+          <div className="mt-2">
+            <RestoreButton label="백업 파일 불러오기" />
+          </div>
+        )}
       </Section>
 
       <Section title="한글책 정보 자동으로 채우기">
@@ -233,7 +388,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
       <Section title="홈 화면에 추가">
         <p className="mt-1 leading-relaxed text-[var(--dim)]">
           아이폰은 Safari 공유 버튼, 안드로이드는 Chrome 메뉴에서 ‘홈 화면에 추가’를 누르면 앱처럼 열려요.
-          아이폰에서는 홈 화면 앱과 Safari의 기록이 따로 저장되니 한쪽만 쓰세요.
+          아이폰에서는 홈 화면 앱과 Safari가 따로 저장되니, 홈 화면 앱을 연 다음 가족 코드를 넣어 주세요.
         </p>
       </Section>
     </dialog>
