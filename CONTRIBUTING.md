@@ -22,6 +22,6 @@
 
 ## 배포
 
-- `pages/` 소개 페이지는 GitHub Actions(`.github/workflows/pages.yml`)로
-  GitHub Pages에 자동 배포됩니다.
+- `docs/` 소개 페이지는 GitHub Pages(Deploy from a branch, main / docs)로 배포됩니다.
+  `docs/index.html`을 수정해 커밋하면 Pages에 반영됩니다.
 - 앱 본체는 Muse 안에서 동작하며, 이 저장소는 소스 백업과 소개 페이지 배포용입니다.
