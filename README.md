@@ -37,16 +37,29 @@ server/src/schema.ts    아이 · 책 · 독서 기록 스키마
 drizzle/                DB 마이그레이션
 ```
 
-## 배포 (GitHub Pages)
+## 웹앱 (GitHub Pages)
 
-- `docs/`의 소개 페이지를 GitHub Pages로 배포할 수 있게 준비해 두었습니다.
-  최초 1회, 저장소 **Settings → Pages → Build and deployment**에서
-  Source를 **Deploy from a branch**, Branch를 **main / docs**로 선택하면
-  `https://rlatjddn12.github.io/pagelog/` 에 배포됩니다.
-  (GitHub Actions 워크플로 파일은 Muse GitHub 앱에 workflows 권한이 없어
-  저장소에 올리지 못했습니다. 브랜치 배포 방식이면 워크플로 없이 동작합니다.)
-- 앱 본체는 독서 기록 저장과 책 정보 조회에 Muse 서버가 필요해, 정적 호스팅인
-  GitHub Pages만으로는 동작하지 않습니다. 그래서 Pages에는 소개 페이지를 올립니다.
+`web/`은 Muse 없이 누구나 브라우저에서 쓰는 버전입니다. 화면(`client/`)과 저장
+규칙(`server/`, `drizzle/`)은 Muse 앱과 같은 파일을 쓰고, Muse 서버가 하던 일만
+브라우저용으로 바꿨습니다.
+
+- 기록과 표지는 쓰는 기기의 브라우저에만 저장됩니다. 기기끼리 자동으로 맞춰지지 않으며,
+  앱 아래 **백업과 설정**에서 파일로 옮길 수 있습니다.
+- 책 정보는 OpenLibrary와 교보문고 표지에서 찾습니다. 한글책 제목·저자·쪽수까지
+  채우려면 앱 설정에 개인 알라딘 Open API 키를 넣습니다.
+- 바코드가 없는 책은 스캔 화면의 **ISBN 숫자** 모드로 찍습니다.
+
+```bash
+cd web
+bun install
+bun run typecheck
+bun run build      # web/dist
+bun run test       # 실제 브라우저로 확인 (Playwright 필요)
+```
+
+`main`에 합쳐지면 `.github/workflows/pages.yml`이 배포합니다. 최초 1회 저장소
+**Settings → Pages → Source**를 **GitHub Actions**로 선택해야 합니다.
+주소는 앱 `https://rlatjddn12.github.io/pagelog/`, 소개 `/pagelog/about/`(원본 `docs/`)입니다.
 
 ## 작업 규칙
 

@@ -23,8 +23,22 @@
   바뀌었다면 최신 커밋을 받아 합친 뒤 푸시합니다. 강제 푸시(`--force`)는 하지 않습니다.
 - 앱 데이터(독서 기록, 표지 이미지)와 빌드 산출물은 커밋하지 않습니다 (`.gitignore` 참고).
 
+## 역할
+
+- **Claude Code**: 앱 전체 디자인, UI/UX, 사용성(`client/`)과 누구나 쓰는 웹앱(`web/`), 배포
+- **Muse**: Muse 안의 미니앱, 서버 쪽 책 조회와 데이터 구조(`server/`, `drizzle/`)
+- 상대 영역을 고쳐야 하면 고치되, 커밋 메시지에 이유를 적습니다.
+
+## 두 앱이 함께 쓰는 코드
+
+- `client/`, `server/`, `drizzle/`를 고치면 Muse 미니앱과 웹앱 양쪽에 반영됩니다.
+- `client/`에 새 npm 패키지를 쓰면 `web/package.json`에도 추가해야 배포가 됩니다.
+- DB를 바꿀 때는 `drizzle/`에 새 파일을 추가하고 `_journal.json`에도 적습니다.
+  이미 있는 파일은 고치지 않습니다. 사용자 기기의 기록이 깨집니다.
+- 누구나 쓰는 앱이므로 가족 이름 같은 개인 정보를 코드에 새로 넣지 않습니다.
+- 저작권이 있는 캐릭터나 이미지는 넣지 않습니다.
+
 ## 배포
 
-- `docs/` 소개 페이지는 GitHub Pages(Deploy from a branch, main / docs)로 배포됩니다.
-  `docs/index.html`을 수정해 커밋하면 Pages에 반영됩니다.
-- 앱 본체는 Muse 안에서 동작하며, 이 저장소는 소스 백업과 소개 페이지 배포용입니다.
+- `main`에 합쳐지면 GitHub Actions(`.github/workflows/pages.yml`)가 웹앱과 소개
+  페이지(`docs/`)를 GitHub Pages에 배포합니다.

@@ -1,0 +1,11 @@
+{
+  "name": "@hatch/space-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./client": "./client.tsx",
+    "./fields": { "macro": "./fields.ts", "default": "./fields.ts" }
+  }
+}
