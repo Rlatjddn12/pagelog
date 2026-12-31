@@ -140,7 +140,7 @@ export function App() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
 
   const [tab, setTab] = useState<"shelf" | "badges" | "stats">("shelf");
-  const [selectedChild, setSelectedChild] = useState<number | "all">("all");
+  const [pickedChild, setPickedChild] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<Status | "all">("all");
   const [languageFilter, setLanguageFilter] = useState<Language | "all">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -176,6 +176,11 @@ export function App() {
 
   const children = state.data?.children ?? [];
   const records = state.data?.records ?? [];
+  // '모두' 없이 항상 한 사람씩 본다. 고른 사람이 없거나 지워졌으면 첫 사람으로.
+  const selectedChild: number | "all" =
+    pickedChild !== null && children.some((c) => c.id === pickedChild)
+      ? pickedChild
+      : (children[0]?.id ?? "all");
   const childById = useMemo(() => new Map(children.map((c) => [c.id, c])), [children]);
 
   const visibleRecords = records.filter((r) => {
@@ -238,19 +243,14 @@ export function App() {
           </div>
           <div className="brass-rule my-3" aria-hidden />
 
-          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="아이 선택">
-            <ChildPill
-              label="모두"
-              active={selectedChild === "all"}
-              onClick={() => setSelectedChild("all")}
-            />
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="사람 선택">
             {children.map((child) => (
               <ChildPill
                 key={child.id}
                 label={child.name}
                 color={displayColor(child.color)}
                 active={selectedChild === child.id}
-                onClick={() => setSelectedChild(child.id)}
+                onClick={() => setPickedChild(child.id)}
               />
             ))}
           </div>
@@ -460,7 +460,9 @@ export function App() {
             records={records}
             children={children}
             selectedChild={selectedChild}
-            onSelectChild={setSelectedChild}
+            onSelectChild={(id) => {
+              if (id !== "all") setPickedChild(id);
+            }}
             onScan={() => setScannerOpen(true)}
           />
         )}
