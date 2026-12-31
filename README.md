@@ -37,6 +37,21 @@ server/src/schema.ts    아이 · 책 · 독서 기록 스키마
 drizzle/                DB 마이그레이션
 ```
 
+## 배포 (GitHub Pages)
+
+- `pages/`의 소개 페이지는 GitHub Actions(`.github/workflows/pages.yml`)로
+  GitHub Pages에 자동 배포되도록 준비되어 있습니다.
+  최초 1회, 저장소 **Settings → Pages → Source**를 **GitHub Actions**로 선택하면
+  `https://rlatjddn12.github.io/pagelog/` 에 배포됩니다.
+- 앱 본체는 독서 기록 저장과 책 정보 조회에 Muse 서버가 필요해, 정적 호스팅인
+  GitHub Pages만으로는 동작하지 않습니다. 그래서 Pages에는 소개 페이지를 올립니다.
+
+## 작업 규칙
+
+여러 에이전트·사람이 함께 수정할 수 있어, **작업 시작 전에 원격 `main`의
+새 커밋을 먼저 확인**하고 최신 상태에 맞춘 뒤 작업합니다.
+자세한 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)를 보세요.
+
 ## 참고
 
 - 이 저장소는 Muse 안에서 동작하는 앱의 소스 백업입니다. 의존성 설치와 빌드는
