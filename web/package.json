@@ -1,0 +1,37 @@
+{
+  "name": "pagelog-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "typecheck": "bun build.ts --prepare && tsc -p .build/tsconfig.json",
+    "test": "node test/e2e.mjs"
+  },
+  "dependencies": {
+    "@hatch/space-sdk": "file:./sdk",
+    "@tanstack/react-query": "^5.109.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
+    "drizzle-orm": "^0.45.4",
+    "lucide-react": "^1.98.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0",
+    "tailwindcss": "^4.3.5",
+    "tailwindcss-safe-area": "^2.0.0",
+    "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0",
+    "zod": "^4.6.7",
+    "zxing-wasm": "^3.1.9"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "bun-plugin-tailwind": "^0.1.2",
+    "playwright": "1.63.0",
+    "typescript": "5"
+  }
+}

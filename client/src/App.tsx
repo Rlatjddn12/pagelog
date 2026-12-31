@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -45,6 +45,9 @@ import {
 } from "lucide-react";
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
+import { BookPile } from "./BookPile";
+import { Confetti } from "./Confetti";
+import { platform } from "./platform";
 import { Scanner } from "./Scanner";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -148,6 +151,7 @@ export function App() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerRun, setScannerRun] = useState(0);
   const [lookupResult, setLookupResult] = useState<Lookup | null>(null);
   const [selectedRecordId, setSelectedRecordId] = useState<number | null>(null);
   const [childManagerOpen, setChildManagerOpen] = useState(false);
@@ -166,7 +170,11 @@ export function App() {
       setScannerOpen(false);
       setLookupResult(result);
     },
-    onError: () => showToast("책 정보를 가져오지 못했어요. 다시 시도해 주세요."),
+    onError: () => {
+      showToast("책 정보를 가져오지 못했어요. 다시 시도해 주세요.");
+      // 스캐너는 한 번 읽으면 멈추므로 새로 시작해야 다시 찍을 수 있다.
+      setScannerRun((n) => n + 1);
+    },
   });
 
   const handleDetected = useCallback(
@@ -180,6 +188,7 @@ export function App() {
   const version = useQuery({
     queryKey: ["version-check"],
     queryFn: () => api.checkLatestVersion({}),
+    enabled: !platform.updatesItself,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: true,
     retry: false,
@@ -216,6 +225,7 @@ export function App() {
       : (children[0]?.id ?? "all");
   const childById = useMemo(() => new Map(children.map((c) => [c.id, c])), [children]);
 
+  const mineCount = records.filter((r) => selectedChild === "all" || r.childId === selectedChild).length;
   const visibleRecords = records.filter((r) => {
     if (selectedChild !== "all" && r.childId !== selectedChild) return false;
     if (statusFilter !== "all" && r.status !== statusFilter) return false;
@@ -241,6 +251,25 @@ export function App() {
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [records, selectedChild]);
+
+  // 기록이 바뀌어 새 배지가 생기면 축하한다. 사람을 바꿨을 때는 축하하지 않는다.
+  const [newBadge, setNewBadge] = useState<BadgeDef | null>(null);
+  const earnedRef = useRef<{ child: number | "all"; ids: Set<string> } | null>(null);
+  const loaded = Boolean(state.data);
+  useEffect(() => {
+    if (!loaded) return;
+    const earned = readingBadges(records.filter((r) => r.childId === selectedChild)).filter(
+      (b) => b.current >= b.target,
+    );
+    const before = earnedRef.current;
+    earnedRef.current = { child: selectedChild, ids: new Set(earned.map((b) => b.id)) };
+    if (before?.child !== selectedChild) return;
+    const fresh = earned.filter((b) => !before.ids.has(b.id)).at(-1);
+    if (!fresh) return;
+    // 책이 쌓이는 모습을 먼저 보여준 뒤에 띄운다.
+    const timer = setTimeout(() => setNewBadge(fresh), 1500);
+    return () => clearTimeout(timer);
+  }, [records, selectedChild, loaded]);
 
   const selectedRecord = records.find((r) => r.id === selectedRecordId) ?? null;
   const defaultChildId =
@@ -333,7 +362,7 @@ export function App() {
               label="독서 통계"
             />
           </div>
-          {version.data?.status !== "update-available" && (
+          {!platform.updatesItself && version.data?.status !== "update-available" && (
             <div className="flex shrink-0 items-center gap-1 pl-1 text-xs text-[var(--dim)]">
               <span className="whitespace-nowrap">
                 {version.isPending || recheckVersion.isPending
@@ -376,6 +405,21 @@ export function App() {
 
         {state.data && tab === "shelf" && (
           <>
+            <BookPile
+              key={selectedChild}
+              books={records
+                .filter((r) => r.childId === selectedChild && r.status !== "want")
+                .map((r) => ({
+                  id: r.id,
+                  title: r.book.title,
+                  color: coverColor(r.book.title),
+                  readPages: r.status === "done" ? (r.book.pages ?? r.currentPage) : r.currentPage,
+                  reading: r.status === "reading",
+                }))}
+              onOpen={setSelectedRecordId}
+            />
+            {mineCount > 0 && (
+            <>
             <div className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1 shadow-sm">
               <Search size={18} className="shrink-0 text-[var(--dim)]" />
               <input
@@ -518,6 +562,8 @@ export function App() {
                 </ul>
               </div>
             )}
+            </>
+            )}
           </>
         )}
 
@@ -544,7 +590,7 @@ export function App() {
       </main>
 
       {scannerOpen && (
-        <Scanner onDetected={handleDetected} onClose={() => setScannerOpen(false)} />
+        <Scanner key={scannerRun} onDetected={handleDetected} onClose={() => setScannerOpen(false)} />
       )}
 
       {lookup.isPending && (
@@ -552,7 +598,7 @@ export function App() {
           <BookOpen size={40} className="animate-pulse text-[var(--brass-bright)]" />
           <p className="font-display text-xl">책 정보를 찾는 중이에요…</p>
           <p className="text-sm text-[#f3e7cf]/70">
-            알라딘에서 먼저 찾고, 없으면 교보문고·네이버·Google Books·OpenLibrary에서도 찾아봐요
+            여러 서점과 도서관에서 찾아보고 있어요
           </p>
         </div>
       )}
@@ -593,6 +639,8 @@ export function App() {
           }}
         />
       )}
+
+      {newBadge && <BadgeParty badge={newBadge} onClose={() => setNewBadge(null)} />}
 
       {toast && (
         <div
@@ -1214,6 +1262,33 @@ function ReadingBadges({
   );
 }
 
+function BadgeParty({ badge, onClose }: { badge: BadgeDef; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="party-title"
+      onClose={onClose}
+      className="party m-auto w-[calc(100%-3rem)] max-w-sm overflow-visible rounded-3xl bg-[var(--surface)] px-6 pb-6 pt-8 text-center text-[var(--text)] backdrop:bg-black/60"
+    >
+      <Confetti />
+      <div className="medal-pop mx-auto w-fit"><BadgeMedal badge={badge} size={112} /></div>
+      <h2 id="party-title" className="font-display mt-5 text-4xl">‘{badge.name}’ 배지 획득!</h2>
+      <p className="mt-2 text-xl text-[var(--dim)]">{badge.desc} 성공</p>
+      <button
+        type="button"
+        onClick={() => ref.current?.close()}
+        className="mt-6 w-full rounded-2xl bg-[var(--accent)] py-3 font-display text-2xl text-[var(--on-accent)]"
+      >
+        좋아!
+      </button>
+    </dialog>
+  );
+}
+
 function BadgeMedal({ badge, size }: { badge: BadgeDef; size: number }) {
   const got = badge.current >= badge.target;
   const Icon = badge.icon;
@@ -1775,11 +1850,12 @@ function ConfirmSheet({
   }
 
   return (
-    <Sheet title={lookup.found ? "이 책이 맞나요?" : "책 정보를 못 찾았어요"} onClose={onClose}>
+    <Sheet title={lookup.found ? "이 책이 맞나요?" : "제목을 적어 주세요"} onClose={onClose}>
       {!lookup.found && (
         <p className="mb-4 rounded-xl bg-[var(--surface-alt)] px-4 py-3 text-sm leading-relaxed">
-          ISBN {lookup.isbn} 책을 알라딘·교보문고·네이버·Google Books·OpenLibrary에서
-          찾지 못했어요. 제목만 입력해도 기록할 수 있어요.
+          {lookup.book?.coverUrl
+            ? "표지는 찾았어요. 표지를 보고 제목만 적어 주면 기록할 수 있어요."
+            : `ISBN ${lookup.isbn} 책을 찾지 못했어요. 제목만 입력해도 기록할 수 있어요.`}
         </p>
       )}
       {lookup.found && SOURCE_LABEL[lookup.source] && (

@@ -2,15 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { BrowserMultiFormatReader } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
 import { Camera, Flashlight, FlashlightOff, ImageUp, Keyboard, ScanLine, X } from "lucide-react";
-
-// 책 바코드(EAN-13, 978/979로 시작하는 ISBN)만 받아들인다.
-// 한국 책에는 부가기호 5자리 바코드가 함께 있어 그건 무시하고 계속 스캔한다.
-export function isBookIsbn(code: string): boolean {
-  if (!/^97[89]\d{10}$/.test(code)) return false;
-  let sum = 0;
-  for (let i = 0; i < 12; i++) sum += Number(code[i] ?? 0) * (i % 2 === 0 ? 1 : 3);
-  return String((10 - (sum % 10)) % 10) === code[12];
-}
+import { isBookIsbn, isIsbn10 } from "./isbn";
+import { recognizers } from "./recognizers";
 
 function makeReader() {
   const hints = new Map();
@@ -21,6 +14,8 @@ function makeReader() {
 
 // 기기 내장 바코드 인식(안드로이드 크롬 등)이 있으면 그쪽이 훨씬 빠르다.
 // iOS 사파리는 없어서 ZXing으로 넘어간다.
+type Mode = "barcode" | "text";
+
 type DetectorLike = {
   detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]>;
 };
@@ -44,6 +39,7 @@ async function decodeCanvas(
   canvas: HTMLCanvasElement,
   detector: DetectorLike | null,
   reader: BrowserMultiFormatReader,
+  attempt: number,
 ): Promise<string | null> {
   if (detector) {
     try {
@@ -55,6 +51,10 @@ async function decodeCanvas(
     } catch {
       // 내장 인식이 실패하면 ZXing으로 계속 시도한다.
     }
+  }
+  if (recognizers.barcode) {
+    const code = await recognizers.barcode(canvas, attempt).catch(() => null);
+    return code && isBookIsbn(code) ? code : null;
   }
   try {
     const code = reader.decodeFromCanvas(canvas).getText().replace(/\D/g, "");
@@ -72,8 +72,9 @@ function cropCanvas(
   sw: number,
   sh: number,
   maxWidth: number,
+  enlarge = 1,
 ): HTMLCanvasElement {
-  const scale = Math.min(1, maxWidth / sw);
+  const scale = Math.min(enlarge, maxWidth / sw);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(sw * scale));
   canvas.height = Math.max(1, Math.round(sh * scale));
@@ -82,32 +83,54 @@ function cropCanvas(
   return canvas;
 }
 
-// 정지 화면(촬영·사진) 한 장을 여러 방식으로 시도한다: 전체 → 가운데 확대 → 90도 회전.
+// 화면에 실제로 보이는 부분(4:3)만 잘라낸 좌표. 세로로 든 폰은 영상 위아래가 많이 잘려 보인다.
+function visibleArea(w: number, h: number) {
+  const sw = Math.min(w, (h * 4) / 3);
+  const sh = Math.min(h, (w * 3) / 4);
+  return { x: (w - sw) / 2, y: (h - sh) / 2, w: sw, h: sh };
+}
+
+function rotated90(source: HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = source.height;
+  canvas.height = source.width;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx?.translate(canvas.width / 2, canvas.height / 2);
+  ctx?.rotate(Math.PI / 2);
+  ctx?.drawImage(source, -source.width / 2, -source.height / 2);
+  return canvas;
+}
+
+// 정지 화면(촬영·사진) 한 장을 꼼꼼히 본다: 전체 → 가운데 → 옆으로 돌리기 → 겹치는 조각.
 async function decodeStillImage(
   source: CanvasImageSource,
   width: number,
   height: number,
+  mode: Mode,
 ): Promise<string | null> {
+  if (mode === "text") {
+    return (await recognizers.isbnText?.(cropCanvas(source, 0, 0, width, height, 2400))) ?? null;
+  }
   const detector = makeDetector();
   const reader = makeReader();
-  const attempts: HTMLCanvasElement[] = [
-    cropCanvas(source, 0, 0, width, height, 2000),
-    cropCanvas(source, width * 0.04, height * 0.2, width * 0.92, height * 0.6, 2000),
+  const crops: (() => HTMLCanvasElement)[] = [
+    () => cropCanvas(source, 0, 0, width, height, 2000),
+    () => cropCanvas(source, width * 0.15, height * 0.2, width * 0.7, height * 0.6, 2000),
+    () => rotated90(cropCanvas(source, 0, 0, width, height, 2000)),
   ];
-  const rotated = document.createElement("canvas");
-  const rScale = Math.min(1, 2000 / height);
-  rotated.width = Math.max(1, Math.round(height * rScale));
-  rotated.height = Math.max(1, Math.round(width * rScale));
-  const rCtx = rotated.getContext("2d", { willReadFrequently: true });
-  if (rCtx) {
-    rCtx.translate(rotated.width / 2, rotated.height / 2);
-    rCtx.rotate(Math.PI / 2);
-    rCtx.drawImage(source, -rotated.height / 2, -rotated.width / 2, rotated.height, rotated.width);
-    attempts.push(rotated);
+  // 책 뒤표지 전체를 찍으면 바코드가 작으므로 네 귀퉁이를 원본 크기로 다시 본다.
+  for (const x of [0, 0.4]) {
+    for (const y of [0.4, 0]) {
+      crops.push(() => cropCanvas(source, width * x, height * y, width * 0.6, height * 0.6, 2400));
+    }
   }
-  for (const canvas of attempts) {
-    const code = await decodeCanvas(canvas, detector, reader);
-    if (code) return code;
+  for (const crop of crops) {
+    const canvas = crop();
+    // 비스듬한 각도까지 세 가지 방법으로 본다.
+    for (let attempt = 0; attempt < (recognizers.barcode ? 3 : 1); attempt++) {
+      const code = await decodeCanvas(canvas, detector, reader, attempt);
+      if (code) return code;
+    }
   }
   return null;
 }
@@ -119,8 +142,9 @@ async function openCamera(): Promise<MediaStream> {
     {
       video: {
         facingMode: { ideal: "environment" },
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
+        // 작은 바코드는 화소가 많을수록 멀리서도 읽힌다.
+        width: { ideal: 3840 },
+        height: { ideal: 2160 },
       },
       audio: false,
     },
@@ -153,8 +177,14 @@ export function Scanner({
   const detectedRef = useRef(false);
   const [cameraState, setCameraState] = useState<"starting" | "on" | "error">("starting");
   const [cameraError, setCameraError] = useState("");
-  const [hint, setHint] = useState("책 뒷면 바코드를 네모 안에 맞춰 주세요");
+  const [hint, setHint] = useState("");
+  const [mode, setMode] = useState<Mode>("barcode");
+  const modeRef = useRef<Mode>("barcode");
   const [showTips, setShowTips] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [maxZoom, setMaxZoom] = useState(1);
+  const [reading, setReading] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [manual, setManual] = useState("");
@@ -174,26 +204,45 @@ export function Scanner({
       onDetected(code);
     }
 
+    // 흔들린 화면에서 숫자를 잘못 읽을 수 있어, 같은 번호가 두 번 나와야 받아들인다.
+    let candidate = "";
     async function scanLoop() {
       if (cancelled || detectedRef.current) return;
       const video = videoRef.current;
+      const current = modeRef.current;
       if (video && video.readyState >= 2 && video.videoWidth > 0) {
         const w = video.videoWidth;
         const h = video.videoHeight;
+        const area = visibleArea(w, h);
         attempt += 1;
-        // 가이드 네모 안쪽(가운데)을 주로 보고, 가끔 전체 화면도 본다.
-        const canvas =
-          attempt % 4 === 0
-            ? cropCanvas(video, 0, 0, w, h, 1280)
-            : cropCanvas(video, w * 0.04, h * 0.2, w * 0.92, h * 0.6, 1600);
-        const code = await decodeCanvas(canvas, detector, reader);
-        if (code) {
-          succeed(code);
-          return;
+        let code: string | null;
+        if (current === "text") {
+          // 숫자 읽기는 가운데 띠만 본다.
+          const strip = cropCanvas(video, area.x + area.w * 0.04, area.y + area.h * 0.36, area.w * 0.92, area.h * 0.28, 1400);
+          code = (await recognizers.isbnText?.(strip).catch(() => null)) ?? null;
+        } else {
+          // 보이는 부분 전체와, 작은 바코드용으로 두 배 키운 가운데를 번갈아 본다.
+          // 인식기가 시도마다 각도를 바꾸므로 세 번씩 묶어서 바꾼다.
+          const round = Math.floor(attempt / 3);
+          const canvas =
+            round % 6 === 5
+              ? cropCanvas(video, 0, 0, w, h, 1600)
+              : round % 2 === 0
+                ? cropCanvas(video, area.x, area.y, area.w, area.h, 1600)
+                : cropCanvas(video, area.x + area.w * 0.2, area.y + area.h * 0.2, area.w * 0.6, area.h * 0.6, 1600, 2);
+          code = await decodeCanvas(canvas, detector, reader, attempt);
+        }
+        if (cancelled) return;
+        if (code && current === modeRef.current) {
+          if (code === candidate) {
+            succeed(code);
+            return;
+          }
+          candidate = code;
         }
       }
       if (!cancelled && !detectedRef.current) {
-        timer = setTimeout(() => void scanLoop(), 120);
+        timer = setTimeout(() => void scanLoop(), candidate ? 20 : 40);
       }
     }
 
@@ -219,7 +268,11 @@ export function Scanner({
         }
         const track = stream.getVideoTracks()[0];
         if (track) {
-          const caps = track.getCapabilities() as unknown as { torch?: boolean };
+          // 파이어폭스 등에는 이 기능이 없다. 없으면 확대·손전등만 숨긴다.
+          const caps = (track.getCapabilities?.() ?? {}) as unknown as {
+            torch?: boolean;
+            zoom?: { min: number; max: number };
+          };
           if (!cancelled) setTorchSupported(Boolean(caps.torch));
           // 초점이 계속 바코드를 따라가게 한다(지원 기기만).
           await track
@@ -227,6 +280,15 @@ export function Scanner({
               advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet],
             })
             .catch(() => undefined);
+          // 폰 카메라는 너무 가까우면 초점이 안 맞는다. 2배로 확대해 두면
+          // 한 뼘 넘게 떨어져서도 바코드가 네모에 차서 또렷하게 찍힌다.
+          if (caps.zoom && caps.zoom.max >= 2) {
+            if (!cancelled) setMaxZoom(caps.zoom.max);
+            await track
+              .applyConstraints({ advanced: [{ zoom: 2 } as MediaTrackConstraintSet] })
+              .then(() => !cancelled && setZoom(2))
+              .catch(() => undefined);
+          }
         }
         if (!cancelled) {
           setCameraState("on");
@@ -273,6 +335,36 @@ export function Scanner({
     }
   }
 
+  async function toggleZoom() {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || zoom === null) return;
+    // 1 → 2 → 3 → 4배(기기가 되는 데까지) → 다시 1배
+    const next = zoom + 1 > Math.min(4, maxZoom) ? 1 : zoom + 1;
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: next } as MediaTrackConstraintSet] });
+      setZoom(next);
+    } catch {
+      setZoom(null);
+    }
+  }
+
+  function changeMode(next: Mode) {
+    modeRef.current = next;
+    setMode(next);
+    setHint("");
+    setShowTips(false);
+    setManualError("");
+    if (next === "text" && recognizers.prepareText) {
+      setPreparing(true);
+      recognizers
+        .prepareText()
+        .catch(() =>
+          setManualError("숫자 읽기를 준비하지 못했어요. 인터넷을 확인하거나 숫자를 직접 입력해 주세요."),
+        )
+        .finally(() => setPreparing(false));
+    }
+  }
+
   function refocus() {
     const track = streamRef.current?.getVideoTracks()[0];
     if (!track) return;
@@ -291,7 +383,7 @@ export function Scanner({
     const video = videoRef.current;
     if (!video || video.videoWidth === 0) return;
     setHint("화면을 읽는 중이에요…");
-    const code = await decodeStillImage(video, video.videoWidth, video.videoHeight);
+    const code = await decodeStillImage(video, video.videoWidth, video.videoHeight, mode).catch(() => null);
     if (code) {
       if (!detectedRef.current) {
         detectedRef.current = true;
@@ -300,7 +392,7 @@ export function Scanner({
       }
     } else {
       setShowTips(true);
-      setHint("아직 못 읽었어요. 바코드를 네모에 꽉 차게, 15~20cm 거리에서 비춰 주세요");
+      setHint("아직 못 읽었어요. 조금 떨어져서 다시 비춰 주세요");
     }
   }
 
@@ -309,11 +401,12 @@ export function Scanner({
     event.target.value = "";
     if (!file) return;
     setManualError("");
+    setReading(true);
     try {
       let code: string | null = null;
       if ("createImageBitmap" in window) {
         const bitmap = await createImageBitmap(file);
-        code = await decodeStillImage(bitmap, bitmap.width, bitmap.height);
+        code = await decodeStillImage(bitmap, bitmap.width, bitmap.height, mode);
         bitmap.close();
       } else {
         const url = URL.createObjectURL(file);
@@ -324,7 +417,7 @@ export function Scanner({
             img.onerror = () => reject(new Error("image"));
             img.src = url;
           });
-          code = await decodeStillImage(img, img.naturalWidth, img.naturalHeight);
+          code = await decodeStillImage(img, img.naturalWidth, img.naturalHeight, mode);
         } finally {
           URL.revokeObjectURL(url);
         }
@@ -336,10 +429,12 @@ export function Scanner({
           onDetected(code);
         }
       } else {
-        setManualError("사진에서 ISBN 바코드를 찾지 못했어요. 바코드가 크게 보이게 찍어 주세요.");
+        setManualError(mode === "text" ? "사진에서 ISBN 숫자를 찾지 못했어요. 숫자가 크고 반듯하게 보이게 찍어 주세요." : "사진에서 바코드를 찾지 못했어요. 바코드가 크게 보이게 찍어 주세요.");
       }
     } catch {
-      setManualError("사진에서 바코드를 찾지 못했어요. 바코드가 크게 보이게 찍어 주세요.");
+      setManualError("사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.");
+    } finally {
+      setReading(false);
     }
   }
 
@@ -353,13 +448,17 @@ export function Scanner({
       setManualError("ISBN 숫자를 다시 확인해 주세요. 978이나 979로 시작해요.");
       return;
     }
+    if (digits.length === 10 && !isIsbn10(digits.toUpperCase())) {
+      setManualError("ISBN 숫자를 다시 확인해 주세요. 한 자리가 다른 것 같아요.");
+      return;
+    }
     onDetected(digits);
   }
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[var(--deep)] text-[var(--on-deep)]">
       <div className="pt-safe flex items-center justify-between px-4 py-3">
-        <p className="font-display text-xl">바코드 찍기</p>
+        <p className="font-display text-xl">책 찾기</p>
         <button
           type="button"
           aria-label="스캔 닫기"
@@ -369,6 +468,22 @@ export function Scanner({
           <X size={22} />
         </button>
       </div>
+
+      {recognizers.isbnText && (
+        <div className="mx-4 mb-3 grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-white/10 p-1" role="group" aria-label="찾는 방법">
+          {(["barcode", "text"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => changeMode(m)}
+              className={`rounded-lg py-2 text-lg font-semibold ${mode === m ? "bg-[var(--on-deep)] text-[#2a1a10]" : ""}`}
+            >
+              {m === "barcode" ? "바코드" : "ISBN 숫자"}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div
         className="relative mx-4 shrink-0 overflow-hidden rounded-2xl bg-black"
@@ -386,13 +501,30 @@ export function Scanner({
           <>
             <div
               className="pointer-events-none absolute inset-x-8 top-1/2 -translate-y-1/2 rounded-2xl border-2 border-white/80"
-              style={{ height: "46%" }}
+              style={{ height: mode === "text" ? "24%" : "46%" }}
             >
               <div className="scan-line absolute inset-x-3 h-0.5 rounded bg-[var(--brass-bright)]" />
             </div>
             <p className="absolute inset-x-0 bottom-3 px-4 text-center text-sm font-medium text-white drop-shadow">
-              {cameraState === "starting" ? "카메라를 켜는 중이에요…" : hint}
+              {cameraState === "starting"
+                ? "카메라를 켜는 중이에요…"
+                : preparing && mode === "text"
+                  ? "숫자 읽기를 처음 준비하고 있어요…"
+                  : hint ||
+                  (mode === "text"
+                    ? "‘ISBN’ 글자와 숫자를 네모 안에 맞춰 주세요"
+                    : "책 뒷면 바코드를 네모 안에 맞춰 주세요")}
             </p>
+            {zoom !== null && cameraState === "on" && (
+              <button
+                type="button"
+                aria-label={`확대 ${zoom}배, 눌러서 바꾸기`}
+                onClick={() => void toggleZoom()}
+                className="absolute left-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-base font-bold text-white"
+              >
+                {zoom}×
+              </button>
+            )}
             {torchSupported && cameraState === "on" && (
               <button
                 type="button"
@@ -419,9 +551,9 @@ export function Scanner({
 
       {showTips && cameraState === "on" && (
         <p className="mx-4 mt-3 rounded-2xl bg-white/10 px-4 py-3 text-sm leading-relaxed">
-          잘 안 읽히면 바코드가 네모에 꽉 차도록 15~20cm 거리에서 천천히 움직여 보세요.
-          빛 반사가 심하면 책을 살짝 기울이고, 화면을 누르면 초점을 다시 맞춰요.
-          978로 시작하는 긴 바코드를 비춰 주세요.
+          {mode === "text"
+            ? "숫자가 반듯하게 놓이도록 맞추고 잠깐 멈춰 주세요. ISBN은 책 뒤표지 아래나 맨 앞·뒤 안쪽 장에 적혀 있어요."
+            : "바코드가 작아도 가까이 대지 말고 한 뼘 넘게 떨어져 주세요. 왼쪽 위 배율 버튼이 보이면 눌러서 키울 수 있어요. 반사되면 책을 살짝 기울여 보세요. 그래도 안 되면 아래에서 사진을 찍어 주세요."}
         </p>
       )}
 
@@ -439,11 +571,11 @@ export function Scanner({
 
         <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white/10 px-4 py-3 font-medium">
           <ImageUp size={20} />
-          바코드 사진으로 찾기
+          {reading ? "사진을 읽는 중이에요…" : "사진을 찍어서 찾기"}
           <input
             type="file"
             accept="image/*"
-            aria-label="바코드 사진 올리기"
+            aria-label="사진 올리기"
             className="sr-only"
             onChange={handlePhoto}
           />
@@ -456,8 +588,8 @@ export function Scanner({
           <div className="flex gap-2">
             <input
               id="isbn-manual"
-              inputMode="numeric"
-              placeholder="978으로 시작하는 13자리"
+              inputMode="text"
+              placeholder="13자리 또는 10자리"
               value={manual}
               onChange={(e) => {
                 setManual(e.target.value);
