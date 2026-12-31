@@ -38,6 +38,7 @@ import {
   Settings2,
   Star,
   Telescope,
+  Timer,
   Trash2,
   Trophy,
   X,
@@ -50,6 +51,7 @@ import { Confetti } from "./Confetti";
 import { Leaderboard } from "./Leaderboard";
 import { platform } from "./platform";
 import { ReadingNow } from "./ReadingNow";
+import { ReadingTimer, formatDuration, type ReadingSession } from "./ReadingTimer";
 import { Scanner } from "./Scanner";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -226,6 +228,7 @@ export function App() {
 
   const children = state.data?.children ?? [];
   const records = state.data?.records ?? [];
+  const sessions = state.data?.sessions ?? [];
   // '모두' 없이 항상 한 사람씩 본다. 고른 사람이 없거나 지워졌으면 첫 사람으로.
   const selectedChild: number | "all" =
     pickedChild !== null && children.some((c) => c.id === pickedChild)
@@ -320,6 +323,7 @@ export function App() {
                 label={child.name}
                 color={displayColor(child.color)}
                 active={selectedChild === child.id}
+                timing={sessions.some((s) => s.childId === child.id && s.running)}
                 onClick={() => setPickedChild(child.id)}
               />
             ))}
@@ -413,6 +417,18 @@ export function App() {
 
         {state.data && tab === "shelf" && (
           <>
+            {selectedChild !== "all" && childById.get(selectedChild) && (
+              <ReadingTimer
+                childId={selectedChild}
+                childName={childById.get(selectedChild)!.name}
+                color={displayColor(childById.get(selectedChild)!.color)}
+                sessions={sessions}
+                onChanged={(message) => {
+                  showToast(message);
+                  queryClient.invalidateQueries({ queryKey: ["state"] });
+                }}
+              />
+            )}
             <Leaderboard
               readers={children.map((c) => ({ id: c.id, name: c.name, color: displayColor(c.color) }))}
               books={records
@@ -615,9 +631,14 @@ export function App() {
         {state.data && tab === "stats" && (
           <Stats
             records={records}
+            sessions={sessions}
             children={children}
             selectedChild={selectedChild}
             onOpenRecord={setSelectedRecordId}
+            onChanged={(message) => {
+              showToast(message);
+              queryClient.invalidateQueries({ queryKey: ["state"] });
+            }}
           />
         )}
       </main>
@@ -769,11 +790,13 @@ function ChildPill({
   label,
   color,
   active,
+  timing = false,
   onClick,
 }: {
   label: string;
   color?: string;
   active: boolean;
+  timing?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -792,6 +815,9 @@ function ChildPill({
         <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} aria-hidden />
       )}
       {label}
+      {timing && (
+        <Timer size={15} className="animate-pulse text-[var(--brass)]" aria-label="독서 타이머 켜짐" />
+      )}
     </button>
   );
 }
@@ -1353,14 +1379,18 @@ function BadgeMedal({ badge, size }: { badge: BadgeDef; size: number }) {
 
 function Stats({
   records,
+  sessions,
   children,
   selectedChild,
   onOpenRecord,
+  onChanged,
 }: {
   records: RecordItem[];
+  sessions: ReadingSession[];
   children: Child[];
   selectedChild: number | "all";
   onOpenRecord: (id: number) => void;
+  onChanged: (message: string) => void;
 }) {
   const inScope = (r: RecordItem) => selectedChild === "all" || r.childId === selectedChild;
   const scoped = records.filter((r) => r.status === "done" && inScope(r));
@@ -1414,6 +1444,13 @@ function Stats({
         <StatCard value={`${totalPages.toLocaleString()}쪽`} label="읽은 쪽수" />
         <StatCard value={`${thisYear}권`} label={`${year}년`} />
       </div>
+
+      <ReadingTimeStats
+        sessions={sessions.filter((s) => selectedChild === "all" || s.childId === selectedChild)}
+        children={children}
+        showChild={selectedChild === "all"}
+        onChanged={onChanged}
+      />
 
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm" aria-label="월별 읽은 책">
         <h2 className="font-display text-xl">월별 읽은 책</h2>
@@ -1580,6 +1617,121 @@ function Stats({
         </section>
       )}
     </div>
+  );
+}
+
+// 독서 타이머 누적: 오늘·이번 달·전체와 최근 6개월 월별 시간, 최근 기록(삭제 가능).
+function ReadingTimeStats({
+  sessions,
+  children,
+  showChild,
+  onChanged,
+}: {
+  sessions: ReadingSession[];
+  children: Child[];
+  showChild: boolean;
+  onChanged: (message: string) => void;
+}) {
+  const done = sessions.filter((s) => !s.running);
+  const today = todayISO();
+  const month = today.slice(0, 7);
+  const sum = (match: (s: ReadingSession) => boolean) =>
+    done.filter(match).reduce((acc, s) => acc + s.seconds, 0);
+  const todaySeconds = sum((s) => s.date === today);
+  const monthSeconds = sum((s) => s.date.startsWith(month));
+  const totalSeconds = sum(() => true);
+
+  const months: { key: string; label: string; seconds: number }[] = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    months.push({
+      key,
+      label: `${d.getMonth() + 1}월`,
+      seconds: sum((s) => s.date.startsWith(key)),
+    });
+  }
+  const maxSeconds = Math.max(1, ...months.map((m) => m.seconds));
+  const childName = (id: number) => children.find((c) => c.id === id)?.name ?? "";
+
+  const remove = useMutation({
+    mutationFn: (sessionId: number) => api.deleteSession({ sessionId }),
+    onSuccess: () => onChanged("독서 시간 기록을 지웠어요."),
+    onError: () => onChanged("지우지 못했어요. 다시 눌러 주세요."),
+  });
+
+  return (
+    <section
+      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm"
+      aria-label="독서 시간"
+    >
+      <h2 className="flex items-center gap-2 font-display text-xl">
+        <Timer size={19} className="text-[var(--brass)]" aria-hidden />
+        독서 시간
+      </h2>
+      <div className="mt-3 grid grid-cols-3 gap-3 text-center">
+        <div>
+          <p className="font-display text-2xl leading-tight">{formatDuration(todaySeconds)}</p>
+          <p className="text-xs text-[var(--dim)]">오늘</p>
+        </div>
+        <div>
+          <p className="font-display text-2xl leading-tight">{formatDuration(monthSeconds)}</p>
+          <p className="text-xs text-[var(--dim)]">이번 달</p>
+        </div>
+        <div>
+          <p className="font-display text-2xl leading-tight">{formatDuration(totalSeconds)}</p>
+          <p className="text-xs text-[var(--dim)]">지금까지</p>
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-end justify-between gap-2" style={{ height: 120 }}>
+        {months.map((m) => (
+          <div key={m.key} className="flex flex-1 flex-col items-center justify-end gap-1.5 self-stretch">
+            <span className="text-xs font-bold tabular-nums">
+              {m.seconds > 0 ? formatDuration(m.seconds) : ""}
+            </span>
+            <div
+              className="w-full max-w-10 rounded-t-md bg-[linear-gradient(180deg,var(--accent),var(--deep))]"
+              style={{
+                height: `${Math.max(4, (m.seconds / maxSeconds) * 76)}px`,
+                opacity: m.seconds === 0 ? 0.2 : 1,
+              }}
+              role="img"
+              aria-label={`${m.label} 독서 시간 ${formatDuration(m.seconds)}`}
+            />
+            <span className="text-xs text-[var(--dim)]">{m.label}</span>
+          </div>
+        ))}
+      </div>
+
+      {done.length === 0 ? (
+        <p className="mt-3 text-sm text-[var(--dim)]">
+          아직 타이머 기록이 없어요. 책장에서 읽기 시작 버튼을 눌러 보세요.
+        </p>
+      ) : (
+        <ul className="mt-4 divide-y divide-[var(--border)]">
+          {done.slice(0, 10).map((s) => (
+            <li key={s.id} className="flex items-center gap-2 py-2">
+              <span className="text-sm text-[var(--dim)]">{formatDate(s.date)}</span>
+              {showChild && <span className="text-sm font-medium">{childName(s.childId)}</span>}
+              <span className="ml-auto font-display text-lg tabular-nums">
+                {formatDuration(s.seconds)}
+              </span>
+              <button
+                type="button"
+                aria-label={`${formatDate(s.date)} 독서 시간 ${formatDuration(s.seconds)} 기록 지우기`}
+                onClick={() => remove.mutate(s.id)}
+                disabled={remove.isPending}
+                className="flex h-8 w-8 min-h-0 items-center justify-center rounded-full text-[var(--dim)] disabled:opacity-50"
+              >
+                <Trash2 size={15} aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

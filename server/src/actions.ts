@@ -79,13 +79,25 @@ type VersionCheckCore = Omit<VersionCheck, "syncRequested" | "canRequestSync">;
 
 const CHILD_COLORS = ["#a44a3f", "#3e6b5a", "#b08d3e", "#46586e", "#6e4a5e", "#7a5a34"];
 
+// 독서 타이머 한 번. running이면 startedAt부터 지금까지가 흐르는 중이고,
+// 끝나면 seconds에 걸린 시간이 적힌다. 시작·끝 시각 자체는 화면에 안 보여준다.
+const sessionSchema = z.object({
+  id: z.number(),
+  childId: z.number(),
+  date: z.string(),
+  startedAt: z.number(),
+  running: z.boolean(),
+  seconds: z.number(),
+});
+
 export const Actions = {
   getState: defineAction({
-    description: "아이 목록과 전체 독서 기록(책 정보·표지 포함)을 최신순으로 가져온다.",
+    description: "아이 목록, 전체 독서 기록(책 정보·표지 포함), 독서 타이머 기록을 최신순으로 가져온다.",
     request: z.object({}),
     response: z.object({
       children: z.array(childSchema),
       records: z.array(recordSchema),
+      sessions: z.array(sessionSchema),
     }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
@@ -98,6 +110,11 @@ export const Actions = {
         .limit(2000);
       const bookRows = await db.select().from(schema.books);
       const bookById = new Map(bookRows.map((b) => [b.id, b]));
+      const sessionRows = await db
+        .select()
+        .from(schema.readingSessions)
+        .orderBy(desc(schema.readingSessions.id))
+        .limit(3000);
 
       const coverUrlByKey = new Map<string, string>();
       await Promise.all(
@@ -114,6 +131,14 @@ export const Actions = {
 
       return {
         children: childRows.map((c) => ({ id: c.id, name: c.name, color: c.color })),
+        sessions: sessionRows.map((s) => ({
+          id: s.id,
+          childId: s.childId,
+          date: s.date,
+          startedAt: s.startedAt.getTime(),
+          running: s.endedAt === null,
+          seconds: s.seconds,
+        })),
         records: recordRows.flatMap((r) => {
           const book = bookById.get(r.bookId);
           if (!book) return [];
@@ -568,20 +593,126 @@ export const Actions = {
   }),
 
   deleteChild: defineAction({
-    description: "아이 프로필과 그 아이의 독서 기록을 모두 삭제한다.",
+    description: "아이 프로필과 그 아이의 독서 기록·타이머 기록을 모두 삭제한다.",
     request: z.object({ childId: z.number().int().positive() }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       await db.batch([
         db.delete(schema.records).where(eq(schema.records.childId, args.childId)),
+        db
+          .delete(schema.readingSessions)
+          .where(eq(schema.readingSessions.childId, args.childId)),
         db.delete(schema.children).where(eq(schema.children.id, args.childId)),
       ]);
       ctx.invalidateQueries();
       return { ok: true };
     },
   }),
+
+  startTimer: defineAction({
+    description:
+      "아이의 독서 타이머를 시작한다. 이미 켜져 있으면 그 타이머를 그대로 돌려준다. date는 기기 기준 오늘 날짜로, 하루·한 달 누적의 기준이 된다.",
+    request: z.object({
+      childId: z.number().int().positive(),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }),
+    response: z.object({ session: sessionSchema }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const child = await db
+        .select()
+        .from(schema.children)
+        .where(eq(schema.children.id, args.childId))
+        .limit(1);
+      if (!child[0]) throw new Error("아이를 찾지 못했어요.");
+      const running = await runningSession(ctx, args.childId);
+      if (running) return { session: toSession(running) };
+      const [inserted] = await db
+        .insert(schema.readingSessions)
+        .values({ childId: args.childId, date: args.date, startedAt: new Date() })
+        .returning();
+      if (!inserted) throw new Error("타이머를 시작하지 못했어요.");
+      ctx.invalidateQueries();
+      return { session: toSession(inserted) };
+    },
+  }),
+
+  stopTimer: defineAction({
+    description:
+      "아이의 독서 타이머를 끝내고 걸린 시간을 그날 기록으로 저장한다. 켜진 타이머가 없으면 seconds 0을 돌려준다.",
+    request: z.object({ childId: z.number().int().positive() }),
+    response: z.object({ seconds: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const running = await runningSession(ctx, args.childId);
+      if (!running) return { seconds: 0 };
+      const now = new Date();
+      const seconds = Math.max(0, Math.round((now.getTime() - running.startedAt.getTime()) / 1000));
+      await db
+        .update(schema.readingSessions)
+        .set({ endedAt: now, seconds })
+        .where(eq(schema.readingSessions.id, running.id));
+      ctx.invalidateQueries();
+      return { seconds };
+    },
+  }),
+
+  cancelTimer: defineAction({
+    description: "켜져 있는 독서 타이머를 기록하지 않고 버린다(잘못 눌렀거나 끄는 걸 잊었을 때).",
+    request: z.object({ childId: z.number().int().positive() }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const running = await runningSession(ctx, args.childId);
+      if (running) {
+        await db
+          .delete(schema.readingSessions)
+          .where(eq(schema.readingSessions.id, running.id));
+        ctx.invalidateQueries();
+      }
+      return { ok: true };
+    },
+  }),
+
+  deleteSession: defineAction({
+    description: "저장된 독서 타이머 기록 한 건을 삭제한다(누적 시간에서도 빠진다).",
+    request: z.object({ sessionId: z.number().int().positive() }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      await db
+        .delete(schema.readingSessions)
+        .where(eq(schema.readingSessions.id, args.sessionId));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
 } satisfies ActionsModule;
+
+type SessionRow = typeof schema.readingSessions.$inferSelect;
+
+function toSession(row: SessionRow): z.infer<typeof sessionSchema> {
+  return {
+    id: row.id,
+    childId: row.childId,
+    date: row.date,
+    startedAt: row.startedAt.getTime(),
+    running: row.endedAt === null,
+    seconds: row.seconds,
+  };
+}
+
+async function runningSession(ctx: Ctx, childId: number): Promise<SessionRow | null> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.readingSessions)
+    .where(eq(schema.readingSessions.childId, childId))
+    .orderBy(desc(schema.readingSessions.id))
+    .limit(20);
+  return rows.find((r) => r.endedAt === null) ?? null;
+}
 
 // ── 최신 버전 확인 ──────────────────────────────────────────────
 // 다른 에이전트·사람이 GitHub(Rlatjddn12/pagelog main)에서 앱 소스를 고치면,

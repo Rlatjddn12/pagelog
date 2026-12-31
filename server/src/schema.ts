@@ -44,6 +44,21 @@ export const records = sqliteTable("records", {
     .$defaultFn(() => new Date()),
 });
 
+// 독서 타이머 한 번: 시작을 누르면 행이 생기고(ended_at 없음 = 읽는 중),
+// 끝을 누르면 걸린 초가 seconds에 적힌다. date는 시작한 날(기기 날짜)로,
+// 하루·한 달 누적은 이 날짜 기준으로 센다. 시작·끝 시각은 화면에 보여주지 않는다.
+export const readingSessions = sqliteTable("reading_sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  childId: integer("child_id").notNull(),
+  date: text("date").notNull(),
+  startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+  endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+  seconds: integer("seconds").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

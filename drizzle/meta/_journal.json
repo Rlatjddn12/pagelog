@@ -22,6 +22,13 @@
       "when": 1798711122241,
       "tag": "0003_add_language_category_current_page",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798727008701,
+      "tag": "0004_add_reading_sessions_timer",
+      "breakpoints": true
     }
   ]
 }

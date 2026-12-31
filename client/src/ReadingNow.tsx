@@ -2,7 +2,11 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
 import { api } from "./api";
+
+const FIELDS = actionFields<typeof Actions>();
 
 export type OpenBook = { id: number; title: string; currentPage: number; pages: number | null };
 
@@ -80,7 +84,7 @@ function Row({
         <input
           aria-label={`${book.title} 지금까지 읽은 쪽수`}
           inputMode="numeric"
-          maxLength={5}
+          {...FIELDS.updateProgress.currentPage}
           value={page}
           placeholder="쪽수"
           onFocus={(e) => e.target.select()}
