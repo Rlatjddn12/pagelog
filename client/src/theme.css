@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700;900&display=swap');
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
@@ -22,25 +23,27 @@
   --text-4xl--line-height: 28px;
   --text-5xl: 33.6px;
   --text-5xl--line-height: 36.4px;
-  --font-display: "Pretendard Variable", Pretendard, -apple-system, sans-serif;
+  --font-display: "Noto Serif KR", "Pretendard Variable", serif;
   --font-body: "Pretendard Variable", Pretendard, -apple-system, sans-serif;
 }
 
 :root {
   color-scheme: light dark;
-  /* 흰 종이, 먹색 글자, 파랑 하나. 색은 책과 사람이 낸다. */
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --surface-alt: #f2f4f7;
-  --text: #14171f;
-  --dim: #626a78;
-  --border: #e1e5eb;
-  --accent: #2f5be7;
-  --on-accent: #ffffff;
-  --deep: #14171f;
-  --on-deep: #ffffff;
-  --highlight: #f2ac00;
-  --danger: #c93636;
+  /* 앤틱 서점: 양피지 종이, 월넛 우드, 황동, 도서관 그린 */
+  --bg: #efe6d0;
+  --surface: #fbf5e6;
+  --surface-alt: #e7dcc0;
+  --text: #2e2118;
+  --dim: #7d6c55;
+  --border: #d5c39c;
+  --accent: #33523f;
+  --on-accent: #f5ecd7;
+  --deep: #2a1a10;
+  --on-deep: #f3e7cf;
+  --brass: #b08d3e;
+  --brass-bright: #c9a44e;
+  --wood: #4a2e1b;
+  --wood-dark: #2a1a10;
   --radius: 12px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface-alt);
@@ -51,18 +54,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111318;
-    --surface: #1a1d24;
-    --surface-alt: #262a33;
-    --text: #f1f3f7;
-    --dim: #a2aab8;
-    --border: #333945;
-    --accent: #86a5ff;
-    --on-accent: #0f1730;
-    --deep: #323846;
-    --on-deep: #ffffff;
-    --highlight: #ffc53d;
-    --danger: #ff8a85;
+    --bg: #17100b;
+    --surface: #251a11;
+    --surface-alt: #33241a;
+    --text: #f0e4cc;
+    --dim: #b8a586;
+    --border: #4a3520;
+    --accent: #8fbc9c;
+    --on-accent: #14231a;
+    --deep: #120b06;
+    --on-deep: #f3e7cf;
+    --brass: #c9a44e;
+    --brass-bright: #dcbc6a;
+    --wood: #3a2415;
+    --wood-dark: #1c1109;
   }
 }
 
@@ -71,18 +76,99 @@ body {
   font-size: var(--text-base);
   line-height: var(--text-base--line-height);
   color: var(--text);
-  background: var(--bg);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  /* 오래된 종이 질감: 은은한 얼룩과 가장자리 음영 */
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(176, 141, 62, 0.10), transparent 60%),
+    radial-gradient(90% 50% at 50% 110%, rgba(74, 46, 27, 0.12), transparent 65%),
+    var(--bg);
 }
 
 .font-display {
   font-family: var(--font-display);
-  font-weight: 750;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: 0.005em;
 }
 
-.book-cover { box-shadow: 0 0 0 1px rgba(20, 23, 31, 0.08), 0 4px 10px -4px rgba(20, 23, 31, 0.35); }
+/* 월넛 우드 패널: 세로 나뭇결 + 깊은 갈색 그라데이션 */
+.wood-panel {
+  position: relative;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 220, 170, 0.035) 0 2px,
+      transparent 2px 7px,
+      rgba(0, 0, 0, 0.16) 7px 8px,
+      transparent 8px 15px
+    ),
+    repeating-linear-gradient(
+      93deg,
+      transparent 0 46px,
+      rgba(0, 0, 0, 0.10) 46px 47px,
+      transparent 47px 96px
+    ),
+    linear-gradient(180deg, #4a2e1b 0%, #38220f 55%, #2a1a10 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 178, 0.18),
+    inset 0 -14px 28px rgba(0, 0, 0, 0.35);
+}
+@media (prefers-color-scheme: dark) {
+  .wood-panel {
+    background:
+      repeating-linear-gradient(
+        90deg,
+        rgba(255, 220, 170, 0.03) 0 2px,
+        transparent 2px 7px,
+        rgba(0, 0, 0, 0.22) 7px 8px,
+        transparent 8px 15px
+      ),
+      linear-gradient(180deg, #2e1c10 0%, #211307 55%, #160d05 100%);
+  }
+}
+
+/* 황동 테두리선 */
+.brass-rule {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--brass) 18%, var(--brass-bright) 50%, var(--brass) 82%, transparent);
+}
+
+/* 책장 선반 널빤지: 윗면 하이라이트 + 앞면 우드 + 아래 그림자 */
+.shelf-plank {
+  height: 10px;
+  border-radius: 2px;
+  background:
+    linear-gradient(180deg, rgba(255, 228, 184, 0.55) 0 2px, transparent 2px),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 220, 170, 0.05) 0 2px,
+      transparent 2px 9px,
+      rgba(0, 0, 0, 0.18) 9px 10px,
+      transparent 10px 18px
+    ),
+    linear-gradient(180deg, #5d3a21 0%, #452a16 45%, #2e1c0e 100%);
+  box-shadow:
+    0 10px 14px -6px rgba(42, 26, 16, 0.55),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* 책 표지: 책등 쪽 음영과 종이 질감 */
+.book-cover {
+  box-shadow:
+    inset 4px 0 6px -2px rgba(0, 0, 0, 0.35),
+    inset -1px 0 2px rgba(255, 255, 255, 0.25),
+    0 3px 6px -2px rgba(42, 26, 16, 0.5);
+}
+
+/* 표지 없는 책: 천 장정 + 금박 테두리 */
+.cloth-cover {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px);
+}
+.cloth-frame {
+  border: 1px solid rgba(220, 188, 106, 0.75);
+  outline: 1px solid rgba(220, 188, 106, 0.4);
+  outline-offset: 3px;
+}
 
 @keyframes scanline {
   0% { top: 12%; }
@@ -113,12 +199,26 @@ body {
   }
 }
 
-/* 읽은 만큼 쌓이는 책더미 */
+/* 읽은 만큼 쌓이는 책더미: 책등 위아래 음영과 금박 띠 */
 button.pile-book {
   min-height: 0;
-  border-radius: 5px;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16);
+  border-radius: 3px 5px 5px 3px;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.22),
+    inset 0 -4px 5px rgba(0, 0, 0, 0.3),
+    0 1px 2px rgba(42, 26, 16, 0.5);
 }
+.pile-book::before,
+.pile-book::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(220, 188, 106, 0.7);
+}
+.pile-book::before { left: 9px; }
+.pile-book::after { right: 9px; }
 
 @keyframes pile-drop {
   0% { transform: translateY(-120px) rotate(-3deg); opacity: 0; }
@@ -168,9 +268,9 @@ button.pile-book { transition: translate 0.2s ease-out, scale 0.16s, filter 0.16
   .confetti { display: none; }
 }
 
-/* 순위표 막대: 처음엔 바닥에서 자라고, 쪽수가 바뀌면 이어서 늘어난다 */
-@keyframes rank-grow { from { height: 0; min-height: 0; } }
-.rank-bar { animation: rank-grow 0.9s cubic-bezier(0.2, 0.9, 0.3, 1); transition: height 0.7s cubic-bezier(0.2, 0.9, 0.3, 1); }
+/* 순위표 막대: 처음엔 왼쪽에서 자라고, 쪽수가 바뀌면 이어서 늘어난다 */
+@keyframes rank-grow { from { width: 0; min-width: 0; } }
+.rank-bar { animation: rank-grow 0.9s cubic-bezier(0.2, 0.9, 0.3, 1); transition: width 0.7s cubic-bezier(0.2, 0.9, 0.3, 1); }
 @media (prefers-reduced-motion: reduce) {
   .rank-bar { animation: none; transition: none; }
 }
