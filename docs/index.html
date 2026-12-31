@@ -8,25 +8,25 @@
     <title>페이지로그 — 책 바코드로 기록하는 아이 독서 기록</title>
     <style>
       :root {
-        --bg: #ffffff;
-        --surface: #f2f4f7;
-        --text: #14171f;
-        --dim: #626a78;
-        --border: #e1e5eb;
-        --accent: #2f5be7;
-        --on-accent: #ffffff;
-        --accent: #2f5be7;
+        --bg: #efe6d0;
+        --surface: #fbf5e6;
+        --text: #2e2118;
+        --dim: #7d6c55;
+        --border: #d5c39c;
+        --accent: #33523f;
+        --on-accent: #f5ecd7;
+        --brass: #b08d3e;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #111318;
-          --surface: #1a1d24;
-          --text: #f1f3f7;
-          --dim: #a2aab8;
-          --border: #333945;
-          --accent: #86a5ff;
-          --on-accent: #0f1730;
-          --accent: #86a5ff;
+          --bg: #17100b;
+          --surface: #251a11;
+          --text: #f0e4cc;
+          --dim: #b8a586;
+          --border: #4a3520;
+          --accent: #8fbc9c;
+          --on-accent: #14231a;
+          --brass: #c9a44e;
         }
       }
       * { box-sizing: border-box; }
@@ -38,16 +38,16 @@
         line-height: 1.65;
       }
       main { max-width: 640px; margin: 0 auto; padding: 56px 20px 72px; }
-      .kicker { color: var(--accent); font-weight: 700; letter-spacing: 0.12em; font-size: 13px; }
+      .kicker { color: var(--brass); font-weight: 700; letter-spacing: 0.12em; font-size: 13px; }
       h1 {
-        letter-spacing: -0.02em;
+        font-family: Georgia, "Noto Serif KR", "Apple Myungjo", serif;
         font-size: 44px;
         margin: 8px 0 4px;
       }
       .tagline { font-size: 18px; color: var(--dim); margin: 0 0 28px; }
       .rule {
         height: 2px;
-        background: linear-gradient(90deg, transparent, var(--accent), transparent);
+        background: linear-gradient(90deg, transparent, var(--brass), transparent);
         margin: 28px 0;
       }
       ul { padding-left: 20px; }

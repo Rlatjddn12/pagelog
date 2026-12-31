@@ -1,4 +1,4 @@
-// 가족이 읽은 쪽수를 세로 막대로 견주는 순위표. 많이 읽은 사람이 맨 왼쪽에 온다.
+// 가족이 읽은 쪽수를 막대로 견주는 순위표. 많이 읽은 사람이 맨 위에 온다.
 import { useState } from "react";
 import { Crown } from "lucide-react";
 
@@ -40,7 +40,7 @@ export function Leaderboard({
   const uncounted = counted.filter((b) => b.done && b.pages === 0).length;
 
   return (
-    <section aria-labelledby="leaderboard-title" className="pt-6">
+    <section aria-labelledby="leaderboard-title" className="pt-4">
       <div className="flex items-center justify-between gap-3">
         <h2 id="leaderboard-title" className="font-display text-2xl">누가 제일 많이 읽었을까?</h2>
         <div className="flex shrink-0 rounded-full bg-[var(--surface-alt)] p-1 text-base">
@@ -58,45 +58,41 @@ export function Leaderboard({
         </div>
       </div>
 
-      {/* 사람이 많으면 막대를 찌그러뜨리지 않고 옆으로 민다. */}
-      <div className="mt-3 overflow-x-auto">
-        <ol className="flex justify-center gap-2" style={{ minWidth: `${totals.length * 4.5}rem` }}>
-          {totals.map((reader) => {
-            const rank = totals.findIndex((t) => t.pages === reader.pages) + 1;
-            const first = rank === 1 && most > 0;
-            return (
-              // 순위가 바뀌어도 같은 사람의 막대가 이어서 자라도록 사람 번호를 key로 쓴다.
-              <li key={reader.id} className="min-w-0 max-w-32 flex-1">
-                <button
-                  type="button"
-                  onClick={() => onSelect(reader.id)}
-                  aria-label={`${most > 0 ? `${rank}위 ` : ""}${reader.name} ${reader.pages.toLocaleString()}쪽, 책장 보기`}
-                  className={`block w-full rounded-xl px-1 py-2 text-center ${selected === reader.id ? "bg-[var(--surface-alt)]" : ""}`}
-                >
-                  {/* 위 여백은 1등 막대 위에 왕관과 쪽수가 들어갈 자리 */}
-                  <span className="flex h-52 flex-col items-center justify-end border-b-2 border-[var(--text)] pt-16">
-                    {first && <Crown size={22} className="shrink-0 text-[var(--highlight)]" fill="currentColor" aria-hidden />}
-                    <span className={`shrink-0 whitespace-nowrap text-lg tabular-nums ${first ? "font-bold" : ""}`}>
-                      {reader.pages.toLocaleString()}쪽
-                    </span>
-                    <span
-                      className="rank-bar block w-12 shrink-0 rounded-t-lg"
-                      style={{
-                        height: most > 0 ? `${(reader.pages / most) * 100}%` : 0,
-                        minHeight: reader.pages > 0 ? "0.5rem" : 0,
-                        backgroundColor: reader.color,
-                      }}
-                      aria-hidden
-                    />
-                  </span>
-                  <span className="mt-1.5 block truncate text-lg font-semibold">{reader.name}</span>
-                  <span className="block text-base text-[var(--dim)]">{most > 0 ? `${rank}등` : "–"}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
+      <ol className="mt-2">
+        {totals.map((reader) => {
+          const rank = totals.findIndex((t) => t.pages === reader.pages) + 1;
+          const first = rank === 1 && most > 0;
+          return (
+            // 순위가 바뀌어도 같은 사람의 막대가 이어서 자라도록 사람 번호를 key로 쓴다.
+            <li key={reader.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(reader.id)}
+                aria-label={`${most > 0 ? `${rank}위 ` : ""}${reader.name} ${reader.pages.toLocaleString()}쪽, 책장 보기`}
+                className={`flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left ${selected === reader.id ? "bg-[var(--surface)]" : ""}`}
+              >
+                <span className="flex w-6 shrink-0 justify-center font-display text-xl">
+                  {first ? <Crown size={20} className="text-[var(--brass)]" fill="currentColor" aria-hidden /> : most > 0 ? rank : "–"}
+                </span>
+                <span className="w-16 shrink-0 truncate text-lg font-semibold">{reader.name}</span>
+                <span className="h-5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-alt)]" aria-hidden>
+                  <span
+                    className="rank-bar block h-full rounded-full"
+                    style={{
+                      width: most > 0 ? `${(reader.pages / most) * 100}%` : 0,
+                      minWidth: reader.pages > 0 ? "0.5rem" : 0,
+                      backgroundColor: reader.color,
+                    }}
+                  />
+                </span>
+                <span className={`w-16 shrink-0 text-right text-lg tabular-nums ${first ? "font-bold" : ""}`}>
+                  {reader.pages.toLocaleString()}쪽
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
       {most === 0 && (
         <p className="mt-1 text-lg text-[var(--dim)]">
           {thisMonth ? "이번 달 첫 쪽의 주인공은 누구?" : "첫 책을 꽂는 사람이 1등이에요"}

@@ -456,7 +456,7 @@ export function Scanner({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#14171f] text-white">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[var(--deep)] text-[var(--on-deep)]">
       <div className="pt-safe flex items-center justify-between px-4 py-3">
         <p className="font-display text-xl">책 찾기</p>
         <button
@@ -477,7 +477,7 @@ export function Scanner({
               type="button"
               aria-pressed={mode === m}
               onClick={() => changeMode(m)}
-              className={`rounded-lg py-2 text-lg font-semibold ${mode === m ? "bg-[var(--on-deep)] text-[#14171f]" : ""}`}
+              className={`rounded-lg py-2 text-lg font-semibold ${mode === m ? "bg-[var(--on-deep)] text-[#2a1a10]" : ""}`}
             >
               {m === "barcode" ? "바코드" : "ISBN 숫자"}
             </button>
@@ -503,7 +503,7 @@ export function Scanner({
               className="pointer-events-none absolute inset-x-8 top-1/2 -translate-y-1/2 rounded-2xl border-2 border-white/80"
               style={{ height: mode === "text" ? "24%" : "46%" }}
             >
-              <div className="scan-line absolute inset-x-3 h-0.5 rounded bg-[var(--highlight)]" />
+              <div className="scan-line absolute inset-x-3 h-0.5 rounded bg-[var(--brass-bright)]" />
             </div>
             <p className="absolute inset-x-0 bottom-3 px-4 text-center text-sm font-medium text-white drop-shadow">
               {cameraState === "starting"
@@ -598,7 +598,7 @@ export function Scanner({
               onKeyDown={(e) => {
                 if (e.key === "Enter") submitManual();
               }}
-              className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2.5 text-base text-[#14171f] outline-none"
+              className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2.5 text-base text-[#2e2118] outline-none"
             />
             <button
               type="button"

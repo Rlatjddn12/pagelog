@@ -1,6 +1,7 @@
 // 읽는 중인 책만 모아, 책장을 열자마자 오늘 읽은 쪽수를 적는 곳.
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { BookOpen } from "lucide-react";
 import { api } from "./api";
 
 export type OpenBook = { id: number; title: string; currentPage: number; pages: number | null };
@@ -18,9 +19,9 @@ export function ReadingNow({
 }) {
   if (books.length === 0) return null;
   return (
-    <section aria-labelledby="reading-now-title" className="pt-8">
-      <h2 id="reading-now-title" className="font-display text-2xl">
-        읽는 중인 책 {books.length}권
+    <section aria-labelledby="reading-now-title" className="pt-5">
+      <h2 id="reading-now-title" className="flex items-center gap-2 font-display text-2xl">
+        <BookOpen size={20} className="text-[var(--brass)]" aria-hidden /> 읽는 중인 책 {books.length}권
       </h2>
       <ul className="mt-2 space-y-2">
         {books.map((book) => (
@@ -84,7 +85,7 @@ function Row({
           placeholder="쪽수"
           onFocus={(e) => e.target.select()}
           onChange={(e) => setPage(e.target.value.replace(/\D/g, ""))}
-          className="w-20 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-center outline-none focus:border-[var(--accent)]"
+          className="w-20 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-center outline-none focus:border-[var(--brass)]"
         />
         <span className="min-w-0 flex-1 text-[var(--dim)]">{book.pages ? `/ ${book.pages.toLocaleString()}쪽` : "쪽까지 읽었어요"}</span>
         <button

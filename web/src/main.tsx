@@ -25,7 +25,7 @@ function Root() {
   return (
     <>
       {PREVIEW && (
-        <p className="bg-[var(--surface-alt)] px-4 py-2 text-center text-base text-[var(--dim)]">
+        <p className="bg-[var(--brass-bright)] px-4 py-2 text-center text-base font-semibold text-[#2a1a10]">
           미리보기예요. 예시 책이 들어 있고 카메라, 책 정보 찾기, 가족 공유는 꺼져 있어요.
         </p>
       )}

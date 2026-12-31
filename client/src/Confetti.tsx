@@ -1,4 +1,4 @@
-const CONFETTI = ["#ffc53d", "#e04f4a", "#1f9468", "#d9682b", "#3d6fdc"];
+const CONFETTI = ["#c9a44e", "#a44a3f", "#3e6b5a", "#f0a04b", "#46586e"];
 
 /** 종이 조각 날리기. 장식이라 화면 읽기 프로그램에는 숨긴다. */
 export function Confetti() {

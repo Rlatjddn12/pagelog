@@ -86,7 +86,7 @@ export function BookPile({ books, onOpen }: { books: PileBook[]; onOpen: (id: nu
   const passed = [...GOALS].reverse().find(([, cm]) => cm <= height);
 
   return (
-    <section ref={topRef} aria-label="읽은 만큼 쌓인 책더미" className="scroll-mt-4 pt-8">
+    <section ref={topRef} aria-label="읽은 만큼 쌓인 책더미" className="scroll-mt-4 pt-4">
       <p className="font-display text-4xl">
         {books.length === 0 ? "첫 책을 기다리는 중" : <>약 {height < 10 ? shownHeight.toFixed(1) : Math.round(shownHeight)}cm 쌓았어요</>}
       </p>
@@ -129,7 +129,7 @@ export function BookPile({ books, onOpen }: { books: PileBook[]; onOpen: (id: nu
                 }, 220);
               }}
               aria-label={`${book.title}, ${book.reading ? `${book.readPages}쪽까지 읽는 중` : "다 읽음"}`}
-              className={`pile-book relative flex items-center gap-2 overflow-hidden px-5 text-left text-white ${pulled === book.id ? "pile-pulled" : ""}`}
+              className={`pile-book relative flex items-center gap-2 overflow-hidden px-5 text-left text-[#f7edd8] ${pulled === book.id ? "pile-pulled" : ""}`}
               style={{
                 backgroundColor: book.color,
                 // 두께는 읽은 쪽수에 비례하되, 제목을 읽고 누를 수 있는 범위로 둔다.
@@ -145,7 +145,7 @@ export function BookPile({ books, onOpen }: { books: PileBook[]; onOpen: (id: nu
           </li>
         ))}
       </ol>
-      <div className="h-1 rounded-full bg-[var(--text)]" aria-hidden />
+      <div className="shelf-plank" aria-hidden />
       {books.length > 1 && (
         <button
           type="button"
