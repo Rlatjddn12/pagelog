@@ -8,6 +8,7 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { asc, desc, eq } from "drizzle-orm";
 import * as schema from "./schema";
+import { SYNCED_FILE_HASHES } from "./syncedVersion";
 
 const statusSchema = z.enum(["done", "reading", "want"]);
 const languageSchema = z.enum(["ko", "en", "other"]);
@@ -55,6 +56,26 @@ const recordSchema = z.object({
 });
 
 type BookDraft = z.infer<typeof bookDraftSchema>;
+
+const latestCommitSchema = z.object({
+  sha: z.string(),
+  message: z.string(),
+  date: z.string(),
+  url: z.string(),
+});
+
+const versionStatusSchema = z.enum(["up-to-date", "update-available", "unknown"]);
+
+const versionCheckResponse = z.object({
+  status: versionStatusSchema,
+  changedFiles: z.array(z.string()),
+  latestCommit: latestCommitSchema.nullable(),
+  checkedAt: z.string(),
+  syncRequested: z.boolean(),
+  canRequestSync: z.boolean(),
+});
+type VersionCheck = z.infer<typeof versionCheckResponse>;
+type VersionCheckCore = Omit<VersionCheck, "syncRequested" | "canRequestSync">;
 
 const CHILD_COLORS = ["#a44a3f", "#3e6b5a", "#b08d3e", "#46586e", "#6e4a5e", "#7a5a34"];
 
@@ -122,6 +143,93 @@ export const Actions = {
             },
           ];
         }),
+      };
+    },
+  }),
+
+  checkLatestVersion: defineAction({
+    description:
+      "GitHub 저장소(Rlatjddn12/pagelog) main의 앱 소스와 지금 앱에 내장된 소스 해시를 비교해 새 버전이 있는지 확인한다. 앱을 열 때 자동으로 호출된다.",
+    request: z.object({ force: z.boolean().optional() }),
+    response: versionCheckResponse,
+    async handler(ctx, args): Promise<VersionCheck> {
+      const core = await checkVersion(ctx, args.force === true);
+      return {
+        ...core,
+        syncRequested: await isSyncRequested(ctx, core.latestCommit?.sha ?? null),
+        canRequestSync: ctx.viewer?.isOwner === true,
+      };
+    },
+  }),
+
+  requestLatestSync: defineAction({
+    description:
+      "GitHub에 새 버전이 있을 때, 사용자의 Muse에게 최신 소스를 받아 이 앱에 반영해 달라고 요청한다. 앱 주인만 호출할 수 있다.",
+    request: z.object({}),
+    response: z.object({
+      ok: z.boolean(),
+      alreadyRequested: z.boolean(),
+      status: versionStatusSchema,
+      message: z.string(),
+    }),
+    async handler(ctx) {
+      if (ctx.viewer?.isOwner !== true) {
+        throw new Error("앱 주인만 업데이트를 요청할 수 있어요.");
+      }
+      const core = await checkVersion(ctx, true);
+      if (core.status === "up-to-date") {
+        return {
+          ok: true,
+          alreadyRequested: false,
+          status: core.status,
+          message: "이미 최신 버전이에요.",
+        };
+      }
+      if (core.status === "unknown") {
+        return {
+          ok: false,
+          alreadyRequested: false,
+          status: core.status,
+          message: "GitHub에서 최신 버전을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+        };
+      }
+      const sha = core.latestCommit?.sha ?? "unknown";
+      if (await isSyncRequested(ctx, core.latestCommit?.sha ?? null)) {
+        return {
+          ok: true,
+          alreadyRequested: true,
+          status: core.status,
+          message: "이미 업데이트를 요청했어요. 완료되면 앱을 다시 열어 주세요.",
+        };
+      }
+      const result = await ctx.agent.spawnTask(
+        [
+          "페이지로그 앱 업데이트 요청입니다. 사용자가 앱 안에서 '최신 버전으로 업데이트' 버튼을 눌렀습니다.",
+          `GitHub 저장소 Rlatjddn12/pagelog의 main 브랜치 최신 커밋(${sha})이 현재 Muse 앱(페이지로그, slug: keoganeun-aideul-dogseogirog)에 아직 반영되지 않은 상태입니다. 저장소의 최신 소스를 받아 이 앱에 반영해 주세요.`,
+          "절차:",
+          "1) 앱 폴더의 AGENTS.md와 저장소 CONTRIBUTING.md의 작업 규칙을 먼저 읽으세요.",
+          "2) 원격 main의 최신 커밋과 변경 파일을 확인하고, 로컬에만 있는 더 새 변경이 있으면 덮어쓰지 말고 양쪽을 살려 합치세요.",
+          "3) 독서 기록 데이터(app.db, blobs/)는 절대 건드리지 마세요.",
+          "4) 반영 후 `node scripts/update-synced-version.mjs`를 실행해 동기화 해시를 갱신하고, 앱을 빌드해 검증하세요.",
+          "5) 로컬에서 합친 내용이 있으면 GitHub에도 커밋해 양쪽을 같은 상태로 맞추세요.",
+          "6) 끝나면 사용자에게 무엇이 업데이트됐는지 알려 주세요. 이미 최신 상태이면 아무것도 바꾸지 말고 그 사실만 알려 주세요.",
+        ].join("\n"),
+        { dedupeKey: `pagelog-sync-${sha}` },
+      );
+      if (!result.ok) {
+        throw new Error("업데이트 요청을 보내지 못했어요. Muse에게 '업데이트 해'라고 말해 주세요.");
+      }
+      await saveSetting(
+        ctx,
+        "version_sync_request",
+        JSON.stringify({ sha, requestedAtMs: Date.now() }),
+      ).catch(() => undefined);
+      ctx.invalidateQueries();
+      return {
+        ok: true,
+        alreadyRequested: false,
+        status: core.status,
+        message: "업데이트를 요청했어요. 완료되면 앱을 다시 열어 주세요.",
       };
     },
   }),
@@ -474,6 +582,132 @@ export const Actions = {
     },
   }),
 } satisfies ActionsModule;
+
+// ── 최신 버전 확인 ──────────────────────────────────────────────
+// 다른 에이전트·사람이 GitHub(Rlatjddn12/pagelog main)에서 앱 소스를 고치면,
+// 앱을 열 때 그 파일들을 받아 내장 해시(syncedVersion.ts)와 비교해 알린다.
+// GitHub API는 비인증 요청 한도가 낮아(공유 IP에서 403 확인) 쓰지 않고,
+// raw 파일과 커밋 Atom 피드를 쓴다. 확인 결과는 5분간 캐시한다.
+
+const GITHUB_REPO = "Rlatjddn12/pagelog";
+const VERSION_CACHE_TTL_MS = 5 * 60 * 1000;
+const SYNC_REQUEST_TTL_MS = 12 * 60 * 60 * 1000;
+
+async function checkVersion(ctx: Ctx, force: boolean): Promise<VersionCheckCore> {
+  if (!force) {
+    const cached = await readSetting(ctx, "version_check_cache").catch(() => null);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached) as { checkedAtMs?: number; core?: VersionCheckCore };
+        if (
+          parsed.core &&
+          typeof parsed.checkedAtMs === "number" &&
+          Date.now() - parsed.checkedAtMs < VERSION_CACHE_TTL_MS
+        ) {
+          return parsed.core;
+        }
+      } catch {
+        // 캐시가 깨졌으면 새로 확인한다.
+      }
+    }
+  }
+
+  const [latestCommit, fileResults] = await Promise.all([
+    fetchLatestCommit().catch(() => null),
+    Promise.all(
+      Object.entries(SYNCED_FILE_HASHES).map(async ([path, expectedHash]) => {
+        try {
+          const res = await fetch(
+            `https://raw.githubusercontent.com/${GITHUB_REPO}/main/${path}?t=${Date.now()}`,
+            { headers: FETCH_HEADERS, signal: AbortSignal.timeout(10000) },
+          );
+          if (res.status === 404) return { path, state: "changed" as const };
+          if (!res.ok) return { path, state: "failed" as const };
+          const hash = await sha256Hex(await res.arrayBuffer());
+          return { path, state: hash === expectedHash ? ("same" as const) : ("changed" as const) };
+        } catch {
+          return { path, state: "failed" as const };
+        }
+      }),
+    ),
+  ]);
+
+  const changedFiles = fileResults.filter((r) => r.state === "changed").map((r) => r.path);
+  const failedCount = fileResults.filter((r) => r.state === "failed").length;
+  const status: VersionCheckCore["status"] =
+    changedFiles.length > 0 ? "update-available" : failedCount > 0 ? "unknown" : "up-to-date";
+  const core: VersionCheckCore = {
+    status,
+    changedFiles,
+    latestCommit,
+    checkedAt: new Date().toISOString(),
+  };
+  // 보기 전용 방문자 등 DB 쓰기가 막힌 경우에도 확인 결과는 그대로 돌려준다.
+  await saveSetting(
+    ctx,
+    "version_check_cache",
+    JSON.stringify({ checkedAtMs: Date.now(), core }),
+  ).catch(() => undefined);
+  return core;
+}
+
+async function fetchLatestCommit(): Promise<VersionCheckCore["latestCommit"]> {
+  const res = await fetch(`https://github.com/${GITHUB_REPO}/commits/main.atom?t=${Date.now()}`, {
+    headers: FETCH_HEADERS,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) return null;
+  const xml = await res.text();
+  const entry = xml.match(/<entry>([\s\S]*?)<\/entry>/)?.[1];
+  if (!entry) return null;
+  const sha = entry.match(/Grit::Commit\/([0-9a-f]{40})/)?.[1];
+  if (!sha) return null;
+  const message = decodeEntities(entry.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  const date = entry.match(/<updated>([^<]+)<\/updated>/)?.[1] ?? "";
+  return { sha, message, date, url: `https://github.com/${GITHUB_REPO}/commit/${sha}` };
+}
+
+async function isSyncRequested(ctx: Ctx, latestSha: string | null): Promise<boolean> {
+  if (!latestSha) return false;
+  const raw = await readSetting(ctx, "version_sync_request").catch(() => null);
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw) as { sha?: string; requestedAtMs?: number };
+    return (
+      parsed.sha === latestSha &&
+      typeof parsed.requestedAtMs === "number" &&
+      Date.now() - parsed.requestedAtMs < SYNC_REQUEST_TTL_MS
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function readSetting(ctx: Ctx, key: string): Promise<string | null> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.settings)
+    .where(eq(schema.settings.key, key))
+    .limit(1);
+  return rows[0]?.value ?? null;
+}
+
+async function saveSetting(ctx: Ctx, key: string, value: string): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  await db
+    .insert(schema.settings)
+    .values({ key, value })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value } });
+}
+
+async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 function todayISO(): string {
   const now = new Date();
