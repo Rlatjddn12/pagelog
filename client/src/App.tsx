@@ -420,7 +420,6 @@ export function App() {
             {selectedChild !== "all" && childById.get(selectedChild) && (
               <ReadingTimer
                 childId={selectedChild}
-                childName={childById.get(selectedChild)!.name}
                 color={displayColor(childById.get(selectedChild)!.color)}
                 sessions={sessions}
                 onChanged={(message) => {

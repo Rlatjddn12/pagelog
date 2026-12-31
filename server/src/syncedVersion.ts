@@ -6,12 +6,12 @@
 
 export const SYNCED_FILE_HASHES: Record<string, string> = {
   "client/index.html": "7863b5eb7ed4a8d9b14dcb63acd3eb300f6101da868292e6928566fc158ca4f2",
-  "client/src/App.tsx": "7a580dcff5db0b4faeb524c2c6e2902f54bac5ec79fb1f57b1995fe562d267a6",
+  "client/src/App.tsx": "c1252767e520435c51dfbc80a20a6a861cfb1460ba1dd4a601c2f537d011a913",
   "client/src/BookPile.tsx": "f4664a4e34d03965cb60f416be1eb94c4c86482f2ed7802c62e28e36c5901279",
   "client/src/Confetti.tsx": "0f4f772f2dc21de21950946c499b131b9434fcfead989758701339077cb11da7",
   "client/src/Leaderboard.tsx": "e5ea78e39b89dc41e6b94fbca98f26af21d9d0e65bb4a7d6c024977ea0f47c33",
   "client/src/ReadingNow.tsx": "e8d32e3e2b790805c74cf4a1e7c6c7cd1085efe5b69906c48efa5c267c262a70",
-  "client/src/ReadingTimer.tsx": "01f6e59c80128bb73c8a1fe5363b220106b27bd7aed356cd1380045bb3009ae5",
+  "client/src/ReadingTimer.tsx": "93185444fd4028974541fdbba3a9a1389f12f7584f72441a7ccb2d979fe40c36",
   "client/src/Scanner.tsx": "8fe2f745553ca04f390004d72cd07995278222ed6671e89fbc0c127bb45e4fbe",
   "client/src/api.ts": "b37eff4d0ae161ae983d7fe49eab48f352dd64b832deb93d6298d7e689885f69",
   "client/src/globals.d.ts": "35d26ea66c86da9701e4f4b467913481ffeae910761cea34c775c5dacb7f8eaa",

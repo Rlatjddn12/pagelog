@@ -37,13 +37,11 @@ function todayISO(): string {
 
 export function ReadingTimer({
   childId,
-  childName,
   color,
   sessions,
   onChanged,
 }: {
   childId: number;
-  childName: string;
   color: string;
   sessions: ReadingSession[];
   onChanged: (message: string) => void;
@@ -72,7 +70,7 @@ export function ReadingTimer({
 
   const start = useMutation({
     mutationFn: () => api.startTimer({ childId, date: todayISO() }),
-    onSuccess: () => onChanged(`${childName} 독서 타이머 시작! 다 읽으면 눌러 주세요.`),
+    onSuccess: () => onChanged("독서 타이머 시작! 다 읽으면 눌러 주세요."),
     onError: () => onChanged("타이머를 시작하지 못했어요. 다시 눌러 주세요."),
   });
   const stop = useMutation({
@@ -94,7 +92,7 @@ export function ReadingTimer({
 
   return (
     <section
-      aria-label={`${childName} 독서 타이머`}
+      aria-label="독서 타이머"
       className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm"
     >
       <div className="flex items-center justify-between gap-3">
@@ -123,14 +121,14 @@ export function ReadingTimer({
           <p
             className="mt-2 text-center font-display text-5xl tabular-nums tracking-wide"
             style={{ color }}
-            aria-label={`${childName} 읽는 중, ${formatDuration(elapsed)} 지났어요`}
+            aria-label={`읽는 중, ${formatDuration(elapsed)} 지났어요`}
           >
             {formatClock(elapsed)}
           </p>
           <p className="mt-1 text-center text-sm text-[var(--dim)]">
             {elapsed > 6 * 3600
               ? "타이머가 오래 켜져 있어요. 끄는 걸 잊었다면 기록하지 않고 끌 수 있어요."
-              : `${childName} 읽는 중이에요. 다 읽으면 아래 버튼을 눌러 주세요.`}
+              : "읽는 중이에요. 다 읽으면 아래 버튼을 눌러 주세요."}
           </p>
           <div className="mt-3 flex gap-2">
             <button
@@ -163,7 +161,7 @@ export function ReadingTimer({
           className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#dcbc6a]/60 bg-[linear-gradient(180deg,#c9a44e,#a87f34)] px-6 py-3 font-display text-xl tracking-wide text-[#2a1a10] shadow-[0_6px_16px_rgba(42,26,16,0.3)] disabled:opacity-50"
         >
           <Play size={22} fill="currentColor" aria-hidden />
-          {childName} 읽기 시작
+          읽기 시작
         </button>
       )}
     </section>
