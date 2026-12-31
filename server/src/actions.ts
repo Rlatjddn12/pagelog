@@ -535,7 +535,7 @@ export function mapCategory(raw: string): string {
   return "";
 }
 
-// 처음 한 번만, 대화에서 확인된 두 아이(성우·연아) 프로필을 만든다.
+// 처음 한 번만, 대화에서 확인된 프로필(성우·연아·수영)을 만든다.
 // 이후에는 사용자가 지워도 다시 만들지 않는다(settings 플래그).
 async function seedChildrenOnce(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
@@ -544,13 +544,41 @@ async function seedChildrenOnce(ctx: Ctx) {
     .from(schema.settings)
     .where(eq(schema.settings.key, "seeded_children"))
     .limit(1);
-  if (rows[0]) return;
+  if (!rows[0]) {
+    await db.batch([
+      db.insert(schema.children).values([
+        { name: "성우", color: CHILD_COLORS[0] ?? "#a44a3f" },
+        { name: "연아", color: CHILD_COLORS[1] ?? "#3e6b5a" },
+        { name: "수영", color: CHILD_COLORS[2] ?? "#b08d3e" },
+      ]),
+      db.insert(schema.settings).values([
+        { key: "seeded_children", value: "1" },
+        { key: "seeded_suyeong", value: "1" },
+      ]),
+    ]);
+    return;
+  }
+  // 이미 성우·연아가 있는 기존 데이터에는 수영 프로필만 한 번 추가한다.
+  const suyeongFlag = await db
+    .select()
+    .from(schema.settings)
+    .where(eq(schema.settings.key, "seeded_suyeong"))
+    .limit(1);
+  if (suyeongFlag[0]) return;
+  const existing = await db
+    .select()
+    .from(schema.children)
+    .where(eq(schema.children.name, "수영"))
+    .limit(1);
+  if (existing[0]) {
+    await db.insert(schema.settings).values({ key: "seeded_suyeong", value: "1" });
+    return;
+  }
   await db.batch([
-    db.insert(schema.children).values([
-      { name: "성우", color: CHILD_COLORS[0] ?? "#a44a3f" },
-      { name: "연아", color: CHILD_COLORS[1] ?? "#3e6b5a" },
-    ]),
-    db.insert(schema.settings).values({ key: "seeded_children", value: "1" }),
+    db
+      .insert(schema.children)
+      .values({ name: "수영", color: CHILD_COLORS[2] ?? "#b08d3e" }),
+    db.insert(schema.settings).values({ key: "seeded_suyeong", value: "1" }),
   ]);
 }
 
