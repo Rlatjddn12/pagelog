@@ -1,0 +1,17 @@
+# 앱 데이터와 빌드 산출물은 저장소에 올리지 않는다
+app.db
+app.db-shm
+app.db-wal
+blobs/
+node_modules/
+audits/
+.space-build/
+.space-build-cloudflare/
+.space-build-cvm/
+.harness/
+client/dist/
+server/dist/
+icon.webp
+.xmds-icon
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*

@@ -1,0 +1,50 @@
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const children = sqliteTable("children", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  color: text("color").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const books = sqliteTable("books", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  isbn: text("isbn"),
+  title: text("title").notNull(),
+  author: text("author").notNull().default(""),
+  publisher: text("publisher").notNull().default(""),
+  pages: integer("pages"),
+  // "ko" | "en" | "other", 빈 문자열이면 제목으로 추정한다.
+  language: text("language").notNull().default(""),
+  // 분야(예: 과학, 이야기·문학), 빈 문자열이면 미분류.
+  category: text("category").notNull().default(""),
+  coverBlobKey: text("cover_blob_key"),
+  description: text("description").notNull().default(""),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const records = sqliteTable("records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  childId: integer("child_id").notNull(),
+  bookId: integer("book_id").notNull(),
+  status: text("status", { enum: ["done", "reading", "want"] })
+    .notNull()
+    .default("done"),
+  rating: integer("rating").notNull().default(0),
+  // 읽는 중일 때 지금까지 읽은 쪽수.
+  currentPage: integer("current_page").notNull().default(0),
+  memo: text("memo").notNull().default(""),
+  readDate: text("read_date").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});

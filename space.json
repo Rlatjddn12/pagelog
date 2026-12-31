@@ -1,0 +1,8 @@
+{
+  "description": "책 바코드를 찍으면 읽은 책이 기록되는 아이 독서 기록 미니앱",
+  "entry": "client/dist/index.html",
+  "name": "페이지로그",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "keoganeun-aideul-dogseogirog"
+}
