@@ -4,7 +4,6 @@ import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import {
   Archive,
-  BarChart3,
   BookCopy,
   BookMarked,
   BookOpen,
@@ -36,6 +35,7 @@ import {
   ScrollText,
   Search,
   Settings2,
+  SlidersHorizontal,
   Star,
   Telescope,
   Trash2,
@@ -105,16 +105,22 @@ function progressPercent(record: RecordItem): number | null {
   if (!pages || pages <= 0) return null;
   return Math.min(100, Math.round((record.currentPage / pages) * 100));
 }
-const CHILD_COLORS = ["#a44a3f", "#3e6b5a", "#b08d3e", "#46586e", "#6e4a5e", "#7a5a34"];
-const COVER_FALLBACK = ["#33523f", "#6e2b25", "#2c3e50", "#5b3a5e", "#7a4a21", "#274156"];
+const CHILD_COLORS = ["#e04f4a", "#1f9468", "#c98a00", "#3d6fdc", "#8a5acb", "#d9682b"];
+const COVER_FALLBACK = ["#23715a", "#b8413d", "#2b4a7e", "#6a4c9c", "#b9622a", "#2f6c85", "#a03e6c", "#4f6b2c", "#3a3f4d"];
 // 예전 밝은 색으로 저장된 아이 색은 앤틱 톤으로 바꿔 보여준다(저장값은 그대로 둔다).
 const LEGACY_CHILD_COLORS: Record<string, string> = {
-  "#ff6b57": "#a44a3f",
-  "#2a9d8f": "#3e6b5a",
-  "#ffb703": "#b08d3e",
-  "#4361ee": "#46586e",
-  "#9b5de5": "#6e4a5e",
-  "#ef476f": "#8a4a56",
+  "#ff6b57": "#e04f4a",
+  "#2a9d8f": "#1f9468",
+  "#ffb703": "#c98a00",
+  "#4361ee": "#3d6fdc",
+  "#9b5de5": "#8a5acb",
+  "#ef476f": "#d9682b",
+  "#a44a3f": "#e04f4a",
+  "#3e6b5a": "#1f9468",
+  "#b08d3e": "#c98a00",
+  "#46586e": "#3d6fdc",
+  "#6e4a5e": "#8a5acb",
+  "#7a5a34": "#d9682b",
 };
 function displayColor(color: string): string {
   return LEGACY_CHILD_COLORS[color.toLowerCase()] ?? color;
@@ -131,11 +137,6 @@ function todayISO(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-function hasBatchim(word: string): boolean {
-  const last = word.charCodeAt(word.length - 1);
-  return last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
-}
-
 function formatDate(iso: string): string {
   const [y = "", m = "", d = ""] = iso.split("-");
   return `${y}.${Number(m)}.${Number(d)}`;
@@ -144,7 +145,7 @@ function formatDate(iso: string): string {
 function coverColor(title: string): string {
   let hash = 0;
   for (const ch of title) hash = (hash * 31 + ch.codePointAt(0)!) % 997;
-  return COVER_FALLBACK[hash % COVER_FALLBACK.length] ?? "#33523f";
+  return COVER_FALLBACK[hash % COVER_FALLBACK.length] ?? "#23715a";
 }
 
 export function App() {
@@ -279,6 +280,9 @@ export function App() {
     return () => clearTimeout(timer);
   }, [records, selectedChild, loaded]);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = [statusFilter, languageFilter, categoryFilter].filter((f) => f !== "all").length;
+
   const selectedRecord = records.find((r) => r.id === selectedRecordId) ?? null;
   const defaultChildId =
     selectedChild !== "all" ? selectedChild : (children[0]?.id ?? null);
@@ -288,30 +292,19 @@ export function App() {
       <SafeAreaTopScrim backgroundColor="var(--deep)" />
 
       {/* 상단: 아이 선택 + 이번 달 요약 + 스캔 버튼 */}
-      <header className="wood-panel px-4 pb-4 pt-3 text-[var(--on-deep)]">
-        <div className="relative mx-auto max-w-3xl">
-          <div className="mb-1 flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--brass)]/70 bg-black/25 text-[var(--brass-bright)]">
-              <BookOpen size={22} />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-3xl leading-none tracking-wide">페이지로그</p>
-              <p className="mt-1.5 truncate text-xs tracking-[0.18em] text-[#f3e7cf]/65">
-                {children.length > 0
-                  ? `${children.map((c) => c.name).join(" · ")}의 서재`
-                  : "우리 집 서재"}
-              </p>
-            </div>
+      <header className="px-4 pt-4">
+        <div className="mx-auto max-w-3xl">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h1 className="font-display text-3xl leading-none">페이지로그</h1>
             <button
               type="button"
               aria-label="아이 관리"
               onClick={() => setChildManagerOpen(true)}
-              className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/5 text-[#f3e7cf]/85"
+              className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
             >
-              <Settings2 size={19} />
+              <Settings2 size={21} />
             </button>
           </div>
-          <div className="brass-rule my-3" aria-hidden />
 
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="사람 선택">
             {children.map((child) => (
@@ -325,19 +318,16 @@ export function App() {
             ))}
           </div>
 
-          <MonthSummary records={records} selectedChild={selectedChild} children={children} />
+          <MonthSummary records={records} selectedChild={selectedChild} />
 
           <button
             type="button"
             onClick={() => setScannerOpen(true)}
-            className="mt-3 flex w-full items-center justify-center gap-3 rounded-xl border border-[#dcbc6a]/60 bg-[linear-gradient(180deg,#c9a44e,#a87f34)] px-6 py-3 font-display text-xl tracking-wide text-[#2a1a10] shadow-[0_6px_16px_rgba(0,0,0,0.35)] active:scale-[0.99]"
+            className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[var(--accent)] px-6 py-4 font-display text-xl text-[var(--on-accent)]"
           >
             <ScanBarcode size={26} />
             바코드 찍고 책장에 꽂기
           </button>
-          <p className="mt-1.5 text-center text-sm text-[#f3e7cf]/65">
-            책 뒷면 바코드를 찍으면 정보를 찾아 책장에 꽂아 드려요
-          </p>
         </div>
       </header>
 
@@ -349,29 +339,26 @@ export function App() {
         />
 
         {/* 책장 / 통계 탭 + 최신 버전 상태 */}
-        <div className="mt-1 flex items-center border-b-2 border-[var(--border)]">
+        <div className="mt-4 flex items-center border-b border-[var(--border)]">
           <div className="grid flex-1 grid-cols-3" role="tablist" aria-label="보기 선택">
             <TabButton
               active={tab === "shelf"}
               onClick={() => setTab("shelf")}
-              icon={<Library size={18} />}
               label="책장"
             />
             <TabButton
               active={tab === "badges"}
               onClick={() => setTab("badges")}
-              icon={<Medal size={18} />}
-              label="독서 배지"
+              label="배지"
             />
             <TabButton
               active={tab === "stats"}
               onClick={() => setTab("stats")}
-              icon={<BarChart3 size={18} />}
-              label="독서 통계"
+              label="통계"
             />
           </div>
           {!platform.updatesItself && version.data?.status !== "update-available" && (
-            <div className="flex shrink-0 items-center gap-1 pl-1 text-xs text-[var(--dim)]">
+            <div className="flex shrink-0 items-center gap-1 pl-1 text-sm text-[var(--dim)]">
               <span className="whitespace-nowrap">
                 {version.isPending || recheckVersion.isPending
                   ? "확인 중…"
@@ -453,7 +440,7 @@ export function App() {
             />
             {mineCount > 0 && (
             <>
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1 shadow-sm">
+            <div className="mt-8 flex items-center gap-2 rounded-2xl bg-[var(--surface-alt)] px-3 py-1">
               <Search size={18} className="shrink-0 text-[var(--dim)]" />
               <input
                 aria-label="책 제목·저자 검색"
@@ -467,87 +454,45 @@ export function App() {
                   <X size={18} />
                 </button>
               )}
+              <button
+                type="button"
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen(!filtersOpen)}
+                className={`-mr-1 flex shrink-0 items-center gap-1.5 px-1 text-base font-semibold ${filterCount > 0 ? "text-[var(--accent)]" : "text-[var(--dim)]"}`}
+              >
+                <SlidersHorizontal size={16} /> 필터{filterCount > 0 ? ` ${filterCount}` : ""}
+              </button>
             </div>
 
-            <div className="mt-2 flex flex-wrap gap-2" aria-label="상태 필터">
-              {(["all", "done", "reading", "want"] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={statusFilter === s}
-                  onClick={() => setStatusFilter(s)}
-                  className={`rounded-full px-4 py-2 text-sm font-medium ${
-                    statusFilter === s
-                      ? "bg-[var(--deep)] text-[var(--on-deep)]"
-                      : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-                  }`}
-                >
-                  {s === "all" ? "전체" : STATUS_LABEL[s]}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-2 flex flex-wrap gap-2" aria-label="언어 필터">
-              {(["all", "ko", "en"] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  aria-pressed={languageFilter === lang}
-                  onClick={() => setLanguageFilter(lang)}
-                  className={`rounded-full px-4 py-2 text-sm font-medium ${
-                    languageFilter === lang
-                      ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                      : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-                  }`}
-                >
-                  {lang === "all" ? "한글·영어 전체" : LANGUAGE_LABEL[lang]}
-                </button>
-              ))}
-              {records.some((r) => r.book.language === "other") && (
-                <button
-                  type="button"
-                  aria-pressed={languageFilter === "other"}
-                  onClick={() => setLanguageFilter("other")}
-                  className={`rounded-full px-4 py-2 text-sm font-medium ${
-                    languageFilter === "other"
-                      ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                      : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-                  }`}
-                >
-                  {LANGUAGE_LABEL.other}
-                </button>
-              )}
-            </div>
-
-            {categoryCounts.length > 1 && (
-              <div className="mt-2 flex flex-wrap gap-2" aria-label="분야 필터">
-                <button
-                  type="button"
-                  aria-pressed={categoryFilter === "all"}
-                  onClick={() => setCategoryFilter("all")}
-                  className={`rounded-full px-3.5 py-1.5 text-sm font-medium ${
-                    categoryFilter === "all"
-                      ? "bg-[var(--deep)] text-[var(--on-deep)]"
-                      : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-                  }`}
-                >
-                  모든 분야
-                </button>
-                {categoryCounts.map(([label, count]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={categoryFilter === label}
-                    onClick={() => setCategoryFilter(categoryFilter === label ? "all" : label)}
-                    className={`rounded-full px-3.5 py-1.5 text-sm font-medium ${
-                      categoryFilter === label
-                        ? "bg-[var(--deep)] text-[var(--on-deep)]"
-                        : "border border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-                    }`}
-                  >
-                    {label} {count}
-                  </button>
-                ))}
+            {filtersOpen && (
+              <div className="mt-2 space-y-3 rounded-2xl bg-[var(--surface-alt)] p-3">
+                <FilterRow
+                  label="상태"
+                  value={statusFilter}
+                  options={[["all", "전체"], ["done", STATUS_LABEL.done], ["reading", STATUS_LABEL.reading], ["want", STATUS_LABEL.want]]}
+                  onChange={setStatusFilter}
+                />
+                <FilterRow
+                  label="언어"
+                  value={languageFilter}
+                  options={[
+                    ["all", "전체"],
+                    ["ko", LANGUAGE_LABEL.ko],
+                    ["en", LANGUAGE_LABEL.en],
+                    ...(records.some((r) => r.book.language === "other")
+                      ? [["other", LANGUAGE_LABEL.other] as [Language, string]]
+                      : []),
+                  ]}
+                  onChange={setLanguageFilter}
+                />
+                {categoryCounts.length > 1 && (
+                  <FilterRow
+                    label="분야"
+                    value={categoryFilter}
+                    options={[["all", "전체"], ...categoryCounts.map(([label, count]): [string, string] => [label, `${label} ${count}`])]}
+                    onChange={setCategoryFilter}
+                  />
+                )}
               </div>
             )}
 
@@ -557,7 +502,7 @@ export function App() {
                 onScan={() => setScannerOpen(true)}
               />
             ) : (
-              <div className="wood-panel mt-5 rounded-2xl px-3 pb-3 pt-5 shadow-[inset_0_0_40px_rgba(0,0,0,0.35)]">
+              <div className="mt-5">
                 <ul className="grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4">
                   {visibleRecords.map((record) => (
                     <li key={record.id}>
@@ -568,22 +513,18 @@ export function App() {
                         className="block w-full text-left"
                       >
                         <Cover record={record} child={childById.get(record.childId)} showChild={selectedChild === "all"} />
-                        <span className="shelf-plank -mx-1.5 block" aria-hidden />
                         <span className="mt-2.5 block px-0.5">
-                          <span className="line-clamp-2 min-h-7 text-sm font-semibold leading-snug text-[#f3e7cf]">
+                          <span className="line-clamp-2 text-base font-semibold leading-snug">
                             {record.book.title}
                           </span>
-                          <span className="mt-0.5 flex items-center gap-1 text-xs text-[#f3e7cf]/60">
-                            {formatDate(record.readDate)}
+                          <span className="mt-0.5 flex items-center gap-1.5 text-sm text-[var(--dim)]">
+                            {record.status === "want" ? STATUS_LABEL.want : formatDate(record.readDate)}
                             {record.rating > 0 && (
-                              <span className="inline-flex items-center gap-0.5 font-medium text-[var(--brass-bright)]">
+                              <span className="inline-flex items-center gap-0.5 font-medium text-[var(--highlight)]">
                                 <Star size={10} fill="currentColor" />
                                 {record.rating}
                               </span>
                             )}
-                          </span>
-                          <span className="mt-0.5 block text-xs text-[#f3e7cf]/60">
-                            {LANGUAGE_LABEL[record.book.language]} · {categoryLabel(record.book.category)}
                           </span>
                           {record.status === "reading" && (
                             <ProgressLine record={record} color={childById.get(record.childId) ? displayColor(childById.get(record.childId)!.color) : undefined} />
@@ -605,9 +546,6 @@ export function App() {
             records={records}
             children={children}
             selectedChild={selectedChild}
-            onSelectChild={(id) => {
-              if (id !== "all") setPickedChild(id);
-            }}
             onScan={() => setScannerOpen(true)}
           />
         )}
@@ -627,10 +565,10 @@ export function App() {
       )}
 
       {lookup.isPending && (
-        <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-black/60 px-6 text-center text-[#f3e7cf]">
-          <BookOpen size={40} className="animate-pulse text-[var(--brass-bright)]" />
+        <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-black/75 px-6 text-center text-white">
+          <BookOpen size={40} className="animate-pulse" />
           <p className="font-display text-xl">책 정보를 찾는 중이에요…</p>
-          <p className="text-sm text-[#f3e7cf]/70">
+          <p className="text-base text-white/75">
             여러 서점과 도서관에서 찾아보고 있어요
           </p>
         </div>
@@ -645,7 +583,7 @@ export function App() {
           onSaved={() => {
             setLookupResult(null);
             invalidate();
-            showToast("책장에 꽂았어요. 독서 배지 탭을 확인해 보세요");
+            showToast("책장에 꽂았어요. 배지 탭을 확인해 보세요");
           }}
         />
       )}
@@ -678,7 +616,7 @@ export function App() {
       {toast && (
         <div
           role="status"
-          className="fixed inset-x-0 bottom-safe-offset-6 z-[70] mx-auto w-fit max-w-[90vw] rounded-lg border border-[var(--brass)]/60 bg-[var(--deep)] px-5 py-3 font-medium text-[var(--on-deep)] shadow-xl"
+          className="fixed inset-x-0 bottom-safe-offset-6 z-[70] mx-auto w-fit max-w-[90vw] rounded-full bg-[var(--deep)] px-5 py-3 font-medium text-[var(--on-deep)] shadow-xl"
         >
           {toast}
         </div>
@@ -711,7 +649,7 @@ function VersionBanner({
     return (
       <section
         aria-label="새 버전 알림"
-        className="mt-3 rounded-2xl border border-[var(--brass)]/70 bg-[var(--surface)] px-4 py-3 shadow-sm"
+        className="mt-3 rounded-2xl border border-[var(--highlight)]/70 bg-[var(--surface)] px-4 py-3 shadow-sm"
       >
         <div className="flex items-start gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]">
@@ -782,10 +720,10 @@ function ChildPill({
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-lg border px-4 py-2 font-display text-base tracking-wide ${
+      className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-lg font-semibold ${
         active
-          ? "border-[var(--brass)] bg-[var(--on-deep)] text-[#2a1a10]"
-          : "border-white/25 bg-white/5 text-[#f3e7cf]/90"
+          ? "bg-[var(--deep)] text-[var(--on-deep)]"
+          : "bg-[var(--surface-alt)] text-[var(--dim)]"
       }`}
     >
       {color && (
@@ -796,15 +734,44 @@ function ChildPill({
   );
 }
 
+function FilterRow<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T | "all";
+  options: [T | "all", string][];
+  onChange: (value: T | "all") => void;
+}) {
+  return (
+    <div role="group" aria-label={`${label} 필터`} className="flex flex-wrap items-center gap-1.5">
+      <span className="w-8 shrink-0 text-base text-[var(--dim)]">{label}</span>
+      {options.map(([option, name]) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={value === option}
+          onClick={() => onChange(option)}
+          className={`rounded-full px-3 text-base font-semibold ${
+            value === option ? "bg-[var(--deep)] text-[var(--on-deep)]" : "text-[var(--dim)]"
+          }`}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function TabButton({
   active,
   onClick,
-  icon,
   label,
 }: {
   active: boolean;
   onClick: () => void;
-  icon: React.ReactNode;
   label: string;
 }) {
   return (
@@ -813,13 +780,12 @@ function TabButton({
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`-mb-[2px] flex items-center justify-center gap-2 border-b-2 py-3 font-display text-lg tracking-wide ${
+      className={`-mb-px border-b-2 py-3 text-xl font-semibold ${
         active
-          ? "border-[var(--brass)] text-[var(--text)]"
+          ? "border-[var(--text)] text-[var(--text)]"
           : "border-transparent text-[var(--dim)]"
       }`}
     >
-      {icon}
       {label}
     </button>
   );
@@ -828,11 +794,9 @@ function TabButton({
 function MonthSummary({
   records,
   selectedChild,
-  children,
 }: {
   records: RecordItem[];
   selectedChild: number | "all";
-  children: Child[];
 }) {
   const month = todayISO().slice(0, 7);
   const scoped = records.filter(
@@ -840,34 +804,12 @@ function MonthSummary({
   );
   const thisMonth = scoped.filter((r) => r.readDate.startsWith(month));
   const monthPages = thisMonth.reduce((sum, r) => sum + (r.book.pages ?? 0), 0);
-  const name =
-    selectedChild === "all"
-      ? "우리 아이들"
-      : (children.find((c) => c.id === selectedChild)?.name ?? "");
-  const monthLabel = `${Number(month.slice(5, 7))}월`;
 
   return (
-    <div className="mt-4 flex items-end justify-between gap-4">
-      <div>
-        <p className="text-sm text-[#f3e7cf]/65">
-          {monthLabel}, {name}
-          {hasBatchim(name) ? "은" : "는"}
-        </p>
-        <p className="font-display text-4xl leading-tight">
-          {thisMonth.length}권 <span className="text-2xl text-[#f3e7cf]/80">읽었어요</span>
-        </p>
-      </div>
-      <div className="flex gap-5 pb-1 text-right">
-        <div>
-          <p className="font-display text-2xl">{scoped.length}권</p>
-          <p className="text-xs text-[#f3e7cf]/65">지금까지</p>
-        </div>
-        <div>
-          <p className="font-display text-2xl">{monthPages.toLocaleString()}쪽</p>
-          <p className="text-xs text-[#f3e7cf]/65">이번 달</p>
-        </div>
-      </div>
-    </div>
+    <p className="mt-4 font-display text-4xl">
+      {Number(month.slice(5, 7))}월에 {thisMonth.length}권
+      <span className="ml-2 text-xl text-[var(--dim)]">{monthPages.toLocaleString()}쪽 읽었어요</span>
+    </p>
   );
 }
 
@@ -882,16 +824,11 @@ function ClothCover({
 }) {
   return (
     <div
-      className="cloth-cover flex h-full w-full p-2 text-[#f3e7cf]"
+      className="flex h-full w-full flex-col justify-between p-2.5 text-white"
       style={{ backgroundColor: coverColor(title) }}
     >
-      <div className="cloth-frame flex w-full flex-col items-center justify-between px-1.5 py-2.5 text-center">
-        <span className="block h-1.5 w-1.5 rotate-45 bg-[var(--brass-bright)]" aria-hidden />
-        <p className={`line-clamp-4 font-display leading-snug ${large ? "text-lg" : "text-base"}`}>
-          {title}
-        </p>
-        <p className="line-clamp-1 text-xs text-[#f3e7cf]/85">{author}</p>
-      </div>
+      <p className={`line-clamp-5 font-display leading-snug ${large ? "text-xl" : "text-lg"}`}>{title}</p>
+      <p className="line-clamp-1 text-sm text-white/80">{author}</p>
     </div>
   );
 }
@@ -913,16 +850,6 @@ function Cover({
       ) : (
         <ClothCover title={book.title} author={book.author} />
       )}
-      {record.status !== "done" && (
-        <span className="absolute left-1.5 top-1.5 rounded-sm bg-black/65 px-1.5 py-0.5 text-[8px] font-medium tracking-wide text-[#f3e7cf]">
-          {STATUS_LABEL[record.status]}
-        </span>
-      )}
-      {record.book.language === "en" && (
-        <span className="absolute right-1.5 top-1.5 rounded-sm border border-[var(--brass)]/70 bg-[#2c3e50]/90 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#f3e7cf]">
-          EN
-        </span>
-      )}
       {showChild && child && (
         <span
           className="absolute bottom-2 right-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[8px] font-bold text-white shadow ring-1 ring-white/60"
@@ -930,14 +857,6 @@ function Cover({
           aria-label={`${child.name}의 책`}
         >
           {child.name.slice(0, 1)}
-        </span>
-      )}
-      {record.status === "reading" && progressPercent(record) !== null && (
-        <span className="absolute inset-x-0 bottom-0 h-1.5 bg-black/40" aria-hidden>
-          <span
-            className="block h-full bg-[var(--brass-bright)]"
-            style={{ width: `${progressPercent(record)}%` }}
-          />
         </span>
       )}
     </div>
@@ -975,7 +894,7 @@ function ProgressLine({ record, color }: { record: RecordItem; color?: string })
   const percent = progressPercent(record);
   if (percent === null) {
     return (
-      <p className="mt-1 text-xs font-medium text-[#f3e7cf]/70">
+      <p className="mt-1 text-sm text-[var(--dim)]">
         {record.currentPage > 0
           ? `${record.currentPage.toLocaleString()}쪽까지 읽었어요`
           : "아직 쪽수를 적지 않았어요"}
@@ -985,7 +904,7 @@ function ProgressLine({ record, color }: { record: RecordItem; color?: string })
   return (
     <div className="mt-1.5">
       <ProgressBar percent={percent} color={color} />
-      <p className="mt-1 text-xs font-semibold text-[#f3e7cf]/90">
+      <p className="mt-1 text-sm text-[var(--dim)]">
         {record.currentPage.toLocaleString()}/{record.book.pages?.toLocaleString()}쪽 · {percent}%
       </p>
     </div>
@@ -994,22 +913,20 @@ function ProgressLine({ record, color }: { record: RecordItem; color?: string })
 
 function EmptyShelf({ hasAny, onScan }: { hasAny: boolean; onScan: () => void }) {
   return (
-    <div className="wood-panel mt-4 rounded-2xl px-6 py-6 text-center">
-      <BookOpen size={32} className="mx-auto text-[var(--brass-bright)]" />
-      <p className="mt-2 font-display text-xl text-[#f3e7cf]">
+    <div className="mt-6 px-6 py-8 text-center">
+      <p className="font-display text-xl">
         {hasAny ? "조건에 맞는 책이 없어요" : "아직 책장이 비어 있어요"}
       </p>
-      <p className="mt-1 text-sm text-[#f3e7cf]/65">
+      <p className="mt-1 text-base text-[var(--dim)]">
         {hasAny
           ? "검색어나 필터를 바꿔 보세요."
           : "다 읽은 책 뒷면 바코드를 찍으면 이 선반에 표지가 꽂혀요."}
       </p>
-      <div className="shelf-plank mx-auto mt-4 max-w-56" aria-hidden />
       {!hasAny && (
         <button
           type="button"
           onClick={onScan}
-          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#dcbc6a]/60 bg-[linear-gradient(180deg,#c9a44e,#a87f34)] px-5 py-2.5 font-display text-lg text-[#2a1a10]"
+          className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-[var(--accent)] px-5 py-2.5 font-display text-lg text-[var(--on-accent)]"
         >
           <ScanBarcode size={20} /> 첫 책 기록하기
         </button>
@@ -1114,13 +1031,11 @@ function ReadingBadges({
   records,
   children,
   selectedChild,
-  onSelectChild,
   onScan,
 }: {
   records: RecordItem[];
   children: Child[];
   selectedChild: number | "all";
-  onSelectChild: (id: number | "all") => void;
   onScan: () => void;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
@@ -1157,48 +1072,14 @@ function ReadingBadges({
 
   return (
     <div className="mt-4 space-y-4">
-      {children.length > 1 && (
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="배지 볼 아이 선택">
-          {children.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              role="tab"
-              aria-selected={child.id === c.id}
-              onClick={() => { onSelectChild(c.id); setPicked(null); }}
-              className={`flex items-center gap-1.5 rounded-lg border px-4 py-2 font-display text-base tracking-wide ${
-                child.id === c.id
-                  ? "border-transparent text-white shadow"
-                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
-              }`}
-              style={child.id === c.id ? { backgroundColor: displayColor(c.color) } : undefined}
-            >
-              <BookMarked size={16} /> {c.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <section className="wood-panel overflow-hidden rounded-2xl p-5 text-[var(--on-deep)] shadow-md" aria-label="서재 등급">
-        <div className="relative flex items-center gap-4">
-          <span className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full border-2 border-[var(--brass)] bg-black/30 font-display text-[var(--brass-bright)] shadow-[inset_0_0_0_3px_rgba(201,164,78,0.35)]">
-            <span className="text-[8px] tracking-[0.25em]">등급</span>
-            <span className="text-2xl leading-none">{levelIndex + 1}</span>
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm text-[#f3e7cf]/65">{child.name}의 서재 등급</p>
-            <p className="font-display text-3xl leading-tight">{level.title}</p>
-            <p className="mt-0.5 text-sm text-white/80">
-              독서 점수 {xp}점 · 배지 {earned.length}/{badges.length}개
-            </p>
+      <section className="rounded-2xl bg-[var(--surface-alt)] p-5" aria-label="서재 등급">
+        <p className="text-base text-[var(--dim)]">{child.name}의 등급 {levelIndex + 1}</p>
+        <p className="font-display text-4xl">{level.title}</p>
+        <div className="mt-4">
+          <div className="h-3 overflow-hidden rounded-full bg-[var(--border)]" role="progressbar" aria-valuenow={levelPercent} aria-valuemin={0} aria-valuemax={100} aria-label={`다음 레벨까지 ${levelPercent}%`}>
+            <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500" style={{ width: `${levelPercent}%` }} />
           </div>
-          <Lamp size={26} className="shrink-0 text-[var(--brass-bright)]" aria-hidden />
-        </div>
-        <div className="relative mt-4">
-          <div className="h-3 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-valuenow={levelPercent} aria-valuemin={0} aria-valuemax={100} aria-label={`다음 레벨까지 ${levelPercent}%`}>
-            <div className="h-full rounded-full bg-[linear-gradient(90deg,#a87f34,#dcbc6a)] transition-[width] duration-500" style={{ width: `${levelPercent}%` }} />
-          </div>
-          <p className="mt-1.5 text-xs text-white/75">
+          <p className="mt-2 text-base text-[var(--dim)]">
             {next
               ? `다음 단계 ‘${next.title}’까지 ${next.min - xp}점 남았어요`
               : "가장 높은 단계에 올랐어요!"}
@@ -1206,9 +1087,9 @@ function ReadingBadges({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm" aria-label="오늘의 독서">
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5" aria-label="오늘의 독서">
         <div className="flex items-center gap-3">
-          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${questDone ? "bg-[var(--brass)] text-[#2a1a10]" : "bg-[var(--surface-alt)] text-[var(--accent)]"}`}>
+          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${questDone ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-alt)] text-[var(--accent)]"}`}>
             {questDone ? <Check size={22} /> : <ScrollText size={22} />}
           </span>
           <div className="min-w-0 flex-1">
@@ -1216,7 +1097,7 @@ function ReadingBadges({
             <p className="text-sm text-[var(--dim)]">{quest.text}</p>
           </div>
           {questDone ? (
-            <span className="shrink-0 rounded-full bg-[var(--brass)] px-3 py-1 text-sm font-bold text-[#2a1a10]">완료</span>
+            <span className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1 text-sm font-bold text-[var(--on-accent)]">완료</span>
           ) : (
             <button type="button" onClick={onScan} className="shrink-0 rounded-lg bg-[var(--accent)] px-4 py-2 font-display text-base text-[var(--on-accent)]">
               도전하기
@@ -1265,24 +1146,24 @@ function ReadingBadges({
                   aria-pressed={picked === badge.id}
                   className={`flex w-full flex-col items-center rounded-2xl border px-2 py-4 text-center shadow-sm transition ${
                     picked === badge.id
-                      ? "border-[var(--brass)] bg-[var(--surface-alt)] ring-1 ring-[var(--brass)]"
-                      : "border-[var(--border)] bg-[var(--surface)]"
+                      ? "border-transparent bg-[var(--surface-alt)]"
+                      : "border-transparent"
                   }`}
                 >
                   <BadgeMedal badge={badge} size={56} />
                   <span className={`mt-2 text-sm font-bold leading-tight ${got ? "" : "text-[var(--dim)]"}`}>
                     {badge.name}
                   </span>
-                  <span className="mt-0.5 line-clamp-2 min-h-6 text-xs leading-tight text-[var(--dim)]">
+                  <span className="mt-0.5 line-clamp-2 min-h-6 text-sm leading-tight text-[var(--dim)]">
                     {badge.desc}
                   </span>
                   <span className="mt-2 block h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-alt)]" aria-hidden>
                     <span
                       className="block h-full rounded-full"
-                      style={{ width: `${percent}%`, backgroundColor: got ? "var(--brass)" : badge.color }}
+                      style={{ width: `${percent}%`, backgroundColor: badge.color }}
                     />
                   </span>
-                  <span className="mt-1 text-xs font-semibold text-[var(--dim)]">
+                  <span className="mt-1 text-sm font-semibold text-[var(--dim)]">
                     {got ? "획득" : `${Math.min(badge.current, badge.target).toLocaleString()}/${badge.target.toLocaleString()}${badge.unit}`}
                   </span>
                 </button>
@@ -1332,11 +1213,7 @@ function BadgeMedal({ badge, size }: { badge: BadgeDef; size: number }) {
         width: size,
         height: size,
         backgroundColor: got ? badge.color : "var(--surface-alt)",
-        color: got ? "#f3e7cf" : "var(--dim)",
-        boxShadow: got
-          ? "inset 0 0 0 2px rgba(220,188,106,0.85), inset 0 0 0 5px rgba(0,0,0,0.18), 0 3px 8px -2px rgba(42,26,16,0.55)"
-          : "inset 0 0 0 2px var(--border)",
-        filter: got ? undefined : "sepia(0.4)",
+        color: got ? "#ffffff" : "var(--dim)",
       }}
       aria-hidden
     >
@@ -1415,26 +1292,26 @@ function Stats({
         <StatCard value={`${thisYear}권`} label={`${year}년`} />
       </div>
 
-      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm" aria-label="월별 읽은 책">
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5" aria-label="월별 읽은 책">
         <h2 className="font-display text-xl">월별 읽은 책</h2>
         <div className="mt-4 flex items-end justify-between gap-2" style={{ height: 140 }}>
           {months.map((m) => (
             <div key={m.key} className="flex flex-1 flex-col items-center justify-end gap-1.5 self-stretch">
               <span className="text-sm font-bold">{m.count > 0 ? m.count : ""}</span>
               <div
-                className="w-full max-w-10 rounded-t-md bg-[linear-gradient(180deg,var(--brass-bright),var(--brass))]"
+                className="w-full max-w-10 rounded-t-md bg-[var(--accent)]"
                 style={{ height: `${Math.max(4, (m.count / maxCount) * 96)}px`, opacity: m.count === 0 ? 0.25 : 1 }}
                 role="img"
                 aria-label={`${m.label} ${m.count}권`}
               />
-              <span className="text-xs text-[var(--dim)]">{m.label}</span>
+              <span className="text-sm text-[var(--dim)]">{m.label}</span>
             </div>
           ))}
         </div>
       </section>
 
       {reading.length > 0 && (
-        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm" aria-label="읽는 중 진행률">
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5" aria-label="읽는 중 진행률">
           <h2 className="font-display text-xl">읽는 중</h2>
           <ul className="mt-3 space-y-3">
             {reading.map((record) => {
@@ -1471,9 +1348,9 @@ function Stats({
         </section>
       )}
 
-      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm" aria-label="한글책 영어책">
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5" aria-label="한글책 영어책">
         <h2 className="font-display text-xl">한글책 · 영어책</h2>
-        <p className="mt-0.5 text-xs text-[var(--dim)]">다 읽은 책 기준</p>
+        <p className="mt-0.5 text-sm text-[var(--dim)]">다 읽은 책 기준</p>
         {scoped.length === 0 ? (
           <p className="mt-3 text-sm text-[var(--dim)]">다 읽은 책이 생기면 여기에 나눠서 보여요.</p>
         ) : (
@@ -1486,7 +1363,7 @@ function Stats({
                   style={{
                     width: `${(row.count / scoped.length) * 100}%`,
                     backgroundColor:
-                      row.lang === "ko" ? "#3e6b5a" : row.lang === "en" ? "#46586e" : "#6e4a5e",
+                      row.lang === "ko" ? "#1f9468" : row.lang === "en" ? "#3d6fdc" : "#8a5acb",
                   }}
                 />
               ))}
@@ -1499,7 +1376,7 @@ function Stats({
                       className="h-3 w-3 rounded-full"
                       style={{
                         backgroundColor:
-                          row.lang === "ko" ? "#3e6b5a" : row.lang === "en" ? "#46586e" : "#6e4a5e",
+                          row.lang === "ko" ? "#1f9468" : row.lang === "en" ? "#3d6fdc" : "#8a5acb",
                       }}
                       aria-hidden
                     />
@@ -1516,9 +1393,9 @@ function Stats({
         )}
       </section>
 
-      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm" aria-label="분야별 독서량">
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5" aria-label="분야별 독서량">
         <h2 className="font-display text-xl">분야별</h2>
-        <p className="mt-0.5 text-xs text-[var(--dim)]">다 읽은 책 기준</p>
+        <p className="mt-0.5 text-sm text-[var(--dim)]">다 읽은 책 기준</p>
         {byCategory.length === 0 ? (
           <p className="mt-3 text-sm text-[var(--dim)]">다 읽은 책이 생기면 분야별로 보여요.</p>
         ) : (
@@ -1544,7 +1421,7 @@ function Stats({
       </section>
 
       {selectedChild === "all" && children.length > 1 && (
-        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm" aria-label="아이별 독서량">
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5" aria-label="아이별 독서량">
           <h2 className="font-display text-xl">아이별 독서량</h2>
           <ul className="mt-3 space-y-3">
             {children.map((child) => {
@@ -1585,9 +1462,9 @@ function Stats({
 
 function StatCard({ value, label }: { value: string; label: string }) {
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-4 text-center shadow-sm">
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-4 text-center">
       <p className="font-display text-2xl leading-tight">{value}</p>
-      <p className="mt-0.5 text-xs text-[var(--dim)]">{label}</p>
+      <p className="mt-0.5 text-sm text-[var(--dim)]">{label}</p>
     </div>
   );
 }
@@ -1608,7 +1485,7 @@ function Sheet({
       <button type="button" aria-label="닫기" className="absolute inset-0 cursor-default" onClick={onClose} />
       <div className="sheet-up relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] p-5 pb-safe-offset-5 shadow-2xl sm:rounded-2xl">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-display text-2xl tracking-wide">{title}</h2>
+          <h2 className="font-display text-2xl">{title}</h2>
           <button
             type="button"
             aria-label="닫기"
@@ -1618,7 +1495,6 @@ function Sheet({
             <X size={20} />
           </button>
         </div>
-        <div className="brass-rule mb-4" aria-hidden />
         {children}
       </div>
     </div>
@@ -1631,7 +1507,7 @@ function Stars({ value, onChange }: { value: number; onChange?: (v: number) => v
       {[1, 2, 3, 4, 5].map((n) => {
         const filled = n <= value;
         const star = (
-          <Star size={28} className={filled ? "text-[var(--brass)]" : "text-[var(--border)]"} fill={filled ? "currentColor" : "none"} />
+          <Star size={28} className={filled ? "text-[var(--highlight)]" : "text-[var(--border)]"} fill={filled ? "currentColor" : "none"} />
         );
         return onChange ? (
           <button
@@ -1692,7 +1568,7 @@ function ChildPicker({
           role="radio"
           aria-checked={value === child.id}
           onClick={() => onChange(child.id)}
-          className={`flex items-center gap-1.5 rounded-lg border px-4 py-2 font-display text-base tracking-wide ${
+          className={`flex items-center gap-1.5 rounded-lg border px-4 py-2 font-display text-base ${
             value === child.id
               ? "border-transparent text-white shadow"
               : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
@@ -1811,8 +1687,8 @@ function CurrentPageField({
 }
 
 const inputClass =
-  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 outline-none focus:border-[var(--brass)]";
-const labelClass = "mb-1.5 block text-sm font-semibold tracking-wide text-[var(--dim)]";
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 outline-none focus:border-[var(--accent)]";
+const labelClass = "mb-1.5 block text-sm font-semibold text-[var(--dim)]";
 
 /* ---------- 스캔 후 확인·저장 ---------- */
 
@@ -1899,12 +1775,12 @@ function ConfirmSheet({
       )}
       {lookup.found && SOURCE_LABEL[lookup.source] && (
         <p className="mb-3 flex items-center gap-1.5 text-sm text-[var(--dim)]">
-          <BookMarked size={15} className="shrink-0 text-[var(--brass)]" />
+          <BookMarked size={15} className="shrink-0 text-[var(--highlight)]" />
           {SOURCE_LABEL[lookup.source]} · 내용이 맞는지 확인해 주세요
         </p>
       )}
       {recordedNames.length > 0 && (
-        <p className="mb-4 rounded-xl border border-[var(--brass)]/50 bg-[var(--surface-alt)] px-4 py-3 text-sm font-medium">
+        <p className="mb-4 rounded-xl bg-[var(--surface-alt)] px-4 py-3 text-sm font-medium">
           {recordedNames.join(", ")}의 책장에 이미 있는 책이에요. 다시 읽었다면 새 기록으로 남길 수 있어요.
         </p>
       )}
@@ -2000,7 +1876,7 @@ function ConfirmSheet({
         <input id="confirm-memo" {...FIELDS.saveRecord.memo} value={memo} onChange={(e) => setMemo(e.target.value)} className={inputClass} placeholder="재미있었던 장면, 아이의 한마디…" />
       </div>
 
-      {error && <p role="alert" className="mt-3 text-sm font-medium text-[#a03a2a]">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm font-medium text-[var(--danger)]">{error}</p>}
 
       <button
         type="button"
@@ -2167,37 +2043,10 @@ function RecordSheet({
                 {progressPercent(record) !== null ? ` · ${progressPercent(record)}%` : ""}
               </p>
             </div>
-            {progressPercent(record) !== null ? (
-              <>
-                <div className="mt-2.5 flex gap-1" role="img" aria-label={`진행률 ${progressPercent(record)}%`}>
-                  {Array.from({ length: 10 }, (_, i) => (
-                    <span
-                      key={i}
-                      className="h-4 flex-1 rounded-md"
-                      style={{
-                        backgroundColor:
-                          (progressPercent(record) ?? 0) >= (i + 1) * 10
-                            ? (child ? displayColor(child.color) : "var(--accent)")
-                            : "var(--surface)",
-                        opacity:
-                          (progressPercent(record) ?? 0) >= (i + 1) * 10
-                            ? 1
-                            : (progressPercent(record) ?? 0) > i * 10
-                              ? 0.45
-                              : 1,
-                      }}
-                    />
-                  ))}
-                </div>
-                <div className="mt-1.5 flex justify-between text-xs text-[var(--dim)]">
-                  <span>0쪽</span>
-                  <span>
-                    {Math.max(0, (record.book.pages ?? 0) - record.currentPage).toLocaleString()}쪽
-                    남았어요
-                  </span>
-                  <span>{record.book.pages?.toLocaleString()}쪽</span>
-                </div>
-              </>
+            {record.book.pages ? (
+              <p className="mt-1 text-sm text-[var(--dim)]">
+                {Math.max(0, record.book.pages - record.currentPage).toLocaleString()}쪽 남았어요
+              </p>
             ) : (
               <p className="mt-1 text-sm text-[var(--dim)]">
                 전체 쪽수를 적으면 진행률 그림이 나와요. 수정하기에서 쪽수를 넣어 주세요.
@@ -2272,7 +2121,7 @@ function RecordSheet({
         )}
 
         {record.memo && (
-          <p className="mt-4 rounded-xl border-l-2 border-[var(--brass)] bg-[var(--surface-alt)] px-4 py-3 font-display leading-relaxed">
+          <p className="mt-4 rounded-xl bg-[var(--surface-alt)] px-4 py-3 font-display leading-relaxed">
             “{record.memo}”
           </p>
         )}
@@ -2282,24 +2131,26 @@ function RecordSheet({
           </p>
         )}
         {record.book.isbn && (
-          <p className="mt-3 text-xs text-[var(--dim)]">ISBN {record.book.isbn}</p>
+          <p className="mt-3 text-sm text-[var(--dim)]">ISBN {record.book.isbn}</p>
         )}
 
-        {error && <p role="alert" className="mt-3 text-sm font-medium text-[#a03a2a]">{error}</p>}
+        {error && <p role="alert" className="mt-3 text-sm font-medium text-[var(--danger)]">{error}</p>}
 
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => reread.mutate()}
-            disabled={reread.isPending}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] py-3 font-display text-lg text-[var(--on-accent)] disabled:opacity-60"
-          >
-            <RotateCcw size={18} /> 또 읽었어요
-          </button>
+        <div className="mt-5 flex gap-2">
+          {record.status === "done" && (
+            <button
+              type="button"
+              onClick={() => reread.mutate()}
+              disabled={reread.isPending}
+              className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] py-3 font-display text-lg text-[var(--on-accent)] disabled:opacity-60"
+            >
+              <RotateCcw size={18} /> 또 읽었어요
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-[var(--surface-alt)] py-3 font-display text-lg"
+            className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[var(--surface-alt)] py-3 font-display text-lg"
           >
             <Pencil size={18} /> 수정하기
           </button>
@@ -2319,7 +2170,7 @@ function RecordSheet({
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className="mt-3 flex w-full items-center justify-center gap-2 py-2 text-sm font-medium text-[#a03a2a]"
+            className="mt-3 flex w-full items-center justify-center gap-2 py-2 text-sm font-medium text-[var(--danger)]"
           >
             <Trash2 size={16} /> 기록 지우기
           </button>
@@ -2393,7 +2244,7 @@ function RecordSheet({
           <input id="edit-memo" {...FIELDS.updateRecord.memo} value={memo} onChange={(e) => setMemo(e.target.value)} className={inputClass} />
         </div>
       </div>
-      {error && <p role="alert" className="mt-3 text-sm font-medium text-[#a03a2a]">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm font-medium text-[var(--danger)]">{error}</p>}
       <button
         type="button"
         onClick={() => {
@@ -2478,7 +2329,7 @@ function ChildManager({
                 type="button"
                 aria-label={`${child.name} 삭제`}
                 onClick={() => setDeleteTarget(child.id)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[#a03a2a]"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--danger)]"
               >
                 <Trash2 size={17} />
               </button>
@@ -2554,7 +2405,7 @@ function ChildManager({
           ))}
         </div>
       </div>
-      {error && <p role="alert" className="mt-3 text-sm font-medium text-[#a03a2a]">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm font-medium text-[var(--danger)]">{error}</p>}
     </Sheet>
   );
 }

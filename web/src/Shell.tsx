@@ -1,6 +1,6 @@
 // 진짜 앱에만 필요한 화면: 첫 시작, 백업·복원, 책 조회 설정.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Download, Share2, Upload, Users, X } from "lucide-react";
+import { Download, Share2, Upload, Users, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { api } from "../client/src/api";
 import { createBackup, parseBackup, type ParsedBackup } from "./store";
@@ -19,7 +19,7 @@ export function Welcome() {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const add = useMutation({
-    mutationFn: () => api.addChild({ name: name.trim(), color: "#a44a3f" }),
+    mutationFn: () => api.addChild({ name: name.trim(), color: "#e04f4a" }),
     onSuccess: () => {
       // 브라우저가 공간 정리를 할 때 기록을 지우지 않도록 요청한다.
       void navigator.storage?.persist?.();
@@ -31,12 +31,10 @@ export function Welcome() {
     if (name.trim()) add.mutate();
   }
   return (
-    <main className="wood-panel flex min-h-dvh flex-col items-center justify-center px-6 py-10 text-[var(--on-deep)]">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-[var(--bg)] px-6 py-10 text-[var(--text)]">
       <div className="w-full max-w-sm">
-        <BookOpen size={44} className="mx-auto text-[var(--brass-bright)]" />
-        <h1 className="font-display mt-4 text-center text-5xl">페이지로그</h1>
-        <p className="mt-3 text-center text-lg">책 뒤 바코드를 찍으면 책장에 꽂혀요</p>
-        <div className="brass-rule my-7" aria-hidden />
+        <h1 className="font-display text-5xl">페이지로그</h1>
+        <p className="mb-8 mt-2 text-lg text-[var(--dim)]">책 뒤 바코드를 찍으면 책장에 꽂혀요</p>
         <form onSubmit={submit}>
           <label htmlFor="welcome-name" className="mb-2 block text-lg font-semibold">
             누구의 책장인가요?
@@ -60,7 +58,7 @@ export function Welcome() {
           )}
         </form>
         <p className="mt-4 text-center text-base opacity-75">가족은 나중에 더 추가할 수 있어요</p>
-        <div className="mt-8 rounded-2xl bg-black/25 p-4">
+        <div className="mt-8 rounded-2xl bg-[var(--surface-alt)] p-4">
           <JoinFamily />
         </div>
         <div className="mt-4">
@@ -109,7 +107,7 @@ function JoinFamily() {
         <button
           type="submit"
           disabled={!code || join.isPending}
-          className="shrink-0 rounded-xl bg-[var(--brass)] px-4 text-lg font-semibold text-[#2a1a10] disabled:opacity-50"
+          className="shrink-0 rounded-xl bg-[var(--deep)] px-4 text-lg font-semibold text-[var(--on-deep)] disabled:opacity-50"
         >
           {join.isPending ? "여는 중…" : "들어가기"}
         </button>
