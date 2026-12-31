@@ -307,32 +307,57 @@ export function App() {
       <main className="mx-auto max-w-3xl px-4 pb-safe-offset-32">
         <VersionBanner
           version={version.data ?? null}
-          checking={version.isPending || recheckVersion.isPending}
           syncPending={syncLatest.isPending}
-          onRecheck={() => recheckVersion.mutate()}
           onSync={() => syncLatest.mutate()}
         />
 
-        {/* 책장 / 통계 탭 */}
-        <div className="mt-1 grid grid-cols-3 border-b-2 border-[var(--border)]" role="tablist" aria-label="보기 선택">
-          <TabButton
-            active={tab === "shelf"}
-            onClick={() => setTab("shelf")}
-            icon={<Library size={18} />}
-            label="책장"
-          />
-          <TabButton
-            active={tab === "badges"}
-            onClick={() => setTab("badges")}
-            icon={<Medal size={18} />}
-            label="독서 배지"
-          />
-          <TabButton
-            active={tab === "stats"}
-            onClick={() => setTab("stats")}
-            icon={<BarChart3 size={18} />}
-            label="독서 통계"
-          />
+        {/* 책장 / 통계 탭 + 최신 버전 상태 */}
+        <div className="mt-1 flex items-center border-b-2 border-[var(--border)]">
+          <div className="grid flex-1 grid-cols-3" role="tablist" aria-label="보기 선택">
+            <TabButton
+              active={tab === "shelf"}
+              onClick={() => setTab("shelf")}
+              icon={<Library size={18} />}
+              label="책장"
+            />
+            <TabButton
+              active={tab === "badges"}
+              onClick={() => setTab("badges")}
+              icon={<Medal size={18} />}
+              label="독서 배지"
+            />
+            <TabButton
+              active={tab === "stats"}
+              onClick={() => setTab("stats")}
+              icon={<BarChart3 size={18} />}
+              label="독서 통계"
+            />
+          </div>
+          {version.data?.status !== "update-available" && (
+            <div className="flex shrink-0 items-center gap-1 pl-1 text-xs text-[var(--dim)]">
+              <span className="whitespace-nowrap">
+                {version.isPending || recheckVersion.isPending
+                  ? "확인 중…"
+                  : version.data?.status === "up-to-date"
+                    ? "최신 버전이에요"
+                    : "확인 못 했어요"}
+              </span>
+              <button
+                type="button"
+                aria-label="새 버전 확인"
+                onClick={() => recheckVersion.mutate()}
+                disabled={version.isPending || recheckVersion.isPending}
+                className="flex h-7 w-7 min-h-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] disabled:opacity-50"
+              >
+                <RefreshCw
+                  size={13}
+                  className={
+                    version.isPending || recheckVersion.isPending ? "animate-spin" : undefined
+                  }
+                />
+              </button>
+            </div>
+          )}
         </div>
 
         {state.isPending && <p className="py-16 text-center text-[var(--dim)]">책장을 여는 중이에요…</p>}
@@ -581,19 +606,15 @@ export function App() {
   );
 }
 
-// 앱을 열 때 GitHub 최신 버전과 비교한 결과를 보여준다.
-// 새 버전이 있으면 업데이트 버튼을, 최신이면 작은 확인 줄을 띄운다.
+// 앱을 열 때 GitHub 최신 버전과 비교해, 새 버전이 있으면 업데이트 배너를 띄운다.
+// 최신이거나 확인 중일 때는 탭 줄 오른쪽의 작은 상태 표시로 충분하다.
 function VersionBanner({
   version,
-  checking,
   syncPending,
-  onRecheck,
   onSync,
 }: {
   version: VersionCheck | null;
-  checking: boolean;
   syncPending: boolean;
-  onRecheck: () => void;
   onSync: () => void;
 }) {
   if (version?.status === "update-available") {
@@ -660,26 +681,7 @@ function VersionBanner({
     );
   }
 
-  return (
-    <div className="mt-2 flex items-center justify-end gap-1.5 text-xs text-[var(--dim)]">
-      <span>
-        {checking
-          ? "최신 버전 확인 중…"
-          : version?.status === "up-to-date"
-            ? "최신 버전이에요"
-            : "버전을 확인하지 못했어요"}
-      </span>
-      <button
-        type="button"
-        aria-label="새 버전 확인"
-        onClick={onRecheck}
-        disabled={checking}
-        className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] disabled:opacity-50"
-      >
-        <RefreshCw size={13} className={checking ? "animate-spin" : undefined} />
-      </button>
-    </div>
-  );
+  return null;
 }
 
 function ChildPill({

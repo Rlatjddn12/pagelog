@@ -6,7 +6,7 @@
 
 export const SYNCED_FILE_HASHES: Record<string, string> = {
   "client/index.html": "7863b5eb7ed4a8d9b14dcb63acd3eb300f6101da868292e6928566fc158ca4f2",
-  "client/src/App.tsx": "c0310e449cd0f605058590add43e3ae6da75bf379a853ea3feee085dbf771426",
+  "client/src/App.tsx": "7e06861a47c0ffa1b9306e02ea0581e457a0264c3240aee0f30216527c686a7b",
   "client/src/Scanner.tsx": "9fa7a4f3dbeb31d00088862875c81e1f12ef6e337bd5333b037116351aaa1273",
   "client/src/api.ts": "b37eff4d0ae161ae983d7fe49eab48f352dd64b832deb93d6298d7e689885f69",
   "client/src/globals.d.ts": "35d26ea66c86da9701e4f4b467913481ffeae910761cea34c775c5dacb7f8eaa",
