@@ -79,6 +79,7 @@ export function BookPile({ books, onOpen }: { books: PileBook[]; onOpen: (id: nu
   const shown = pile.slice(0, SHOWN);
   const hidden = pile.length - shown.length;
   const pages = books.reduce((sum, b) => sum + pagesOf(b), 0);
+  const done = books.filter((b) => !b.reading).length;
   const height = pages * CM_PER_PAGE;
   const shownHeight = useCountUp(height);
   const goal = GOALS.find(([, cm]) => cm > height);
@@ -86,16 +87,19 @@ export function BookPile({ books, onOpen }: { books: PileBook[]; onOpen: (id: nu
 
   return (
     <section ref={topRef} aria-label="읽은 만큼 쌓인 책더미" className="scroll-mt-4 pt-4">
-      <div className="flex items-end justify-between gap-3">
-        <p className="font-display text-4xl">
-          {books.length === 0 ? "첫 책을 기다리는 중" : <>약 {height < 10 ? shownHeight.toFixed(1) : Math.round(shownHeight)}cm 쌓았어요</>}
+      <p className="font-display text-4xl">
+        {books.length === 0 ? "첫 책을 기다리는 중" : <>약 {height < 10 ? shownHeight.toFixed(1) : Math.round(shownHeight)}cm 쌓았어요</>}
+      </p>
+      {books.length > 0 && (
+        <p className="mt-1 text-lg font-semibold">
+          {[
+            done > 0 && `다 읽은 책 ${done}권`,
+            done < books.length && `읽는 중 ${books.length - done}권`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
-        {books.length > 0 && (
-          <p className="shrink-0 text-lg text-[var(--dim)]">
-            {books.length}권 · {pages.toLocaleString()}쪽
-          </p>
-        )}
-      </div>
+      )}
       <p className="mt-1 text-lg text-[var(--dim)]">
         {books.length === 0
           ? "다 읽었거나 읽고 있는 책을 찍으면 여기에 한 권씩 쌓여요"

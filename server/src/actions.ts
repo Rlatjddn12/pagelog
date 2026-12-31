@@ -240,7 +240,7 @@ export const Actions = {
     request: z.object({ isbn: z.string().trim().min(10).max(20) }),
     response: z.object({
       found: z.boolean(),
-      source: z.enum(["saved", "aladin", "kyobo", "googlebooks", "openlibrary", "naver", "none"]),
+      source: z.enum(["saved", "aladin", "kyobo", "googlebooks", "openlibrary", "naver", "nlk", "none"]),
       isbn: z.string(),
       book: bookDraftSchema.nullable(),
       recordedChildIds: z.array(z.number()),

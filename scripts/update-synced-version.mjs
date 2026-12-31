@@ -24,6 +24,8 @@ const WATCHED_FILES = [
   "client/src/App.tsx",
   "client/src/BookPile.tsx",
   "client/src/Confetti.tsx",
+  "client/src/Leaderboard.tsx",
+  "client/src/ReadingNow.tsx",
   "client/src/Scanner.tsx",
   "client/src/api.ts",
   "client/src/globals.d.ts",

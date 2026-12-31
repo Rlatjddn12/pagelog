@@ -1,9 +1,8 @@
 // 진짜 앱에만 필요한 화면: 첫 시작, 백업·복원, 책 조회 설정.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Download, KeyRound, Share2, Upload, Users, X } from "lucide-react";
+import { BookOpen, Download, Share2, Upload, Users, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { api } from "../client/src/api";
-import { getAladinKey, setAladinKey } from "./lookup";
 import { createBackup, parseBackup, type ParsedBackup } from "./store";
 import { formatCode, inviteLink, joinFamily, leaveFamily, normalizeCode, startFamily, syncStatus } from "./sync";
 import { PREVIEW } from "./preview";
@@ -295,8 +294,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const sync = useSync();
   const ref = useRef<HTMLDialogElement>(null);
-  const [key, setKey] = useState(getAladinKey);
-  const [message, setMessage] = useState("");
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -347,42 +344,6 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             <RestoreButton label="백업 파일 불러오기" />
           </div>
         )}
-      </Section>
-
-      <Section title="한글책 정보 자동으로 채우기">
-        <p className="mb-3 mt-1 leading-relaxed text-[var(--dim)]">
-          알라딘 Open API 키(TTBKey)를 넣으면 제목·저자·쪽수까지 채워져요. 키는 이 기기에만 저장되고
-          백업 파일에는 들어가지 않아요.{" "}
-          <a href="https://www.aladin.co.kr/ttb/wblog_manage.aspx" target="_blank" rel="noreferrer" className="font-semibold text-[var(--text)] underline">
-            알라딘에서 키 받기
-          </a>
-        </p>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            setAladinKey(key.trim());
-            setMessage(key.trim() ? "저장했어요. 다음 바코드부터 알라딘에서 찾아요." : "키를 지웠어요.");
-          }}
-        >
-          <label htmlFor="aladin-key" className="mb-1 flex items-center gap-1.5 font-semibold">
-            <KeyRound size={15} /> 알라딘 키
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="aladin-key"
-              value={key}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              onChange={(e) => setKey(e.target.value)}
-              className={`${inputClass} min-w-0 flex-1`}
-            />
-            <button type="submit" className="shrink-0 rounded-xl bg-[var(--accent)] px-4 font-semibold text-[var(--on-accent)]">
-              저장
-            </button>
-          </div>
-        </form>
-        {message && <p role="status" className="mt-2">{message}</p>}
       </Section>
 
       <Section title="홈 화면에 추가">

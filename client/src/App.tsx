@@ -47,7 +47,9 @@ import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { BookPile } from "./BookPile";
 import { Confetti } from "./Confetti";
+import { Leaderboard } from "./Leaderboard";
 import { platform } from "./platform";
+import { ReadingNow } from "./ReadingNow";
 import { Scanner } from "./Scanner";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -72,6 +74,7 @@ const SOURCE_LABEL: Record<Lookup["source"], string> = {
   naver: "네이버 도서에서 찾았어요",
   googlebooks: "Google Books에서 찾았어요",
   openlibrary: "OpenLibrary에서 찾았어요",
+  nlk: "국립중앙도서관에서 찾았어요",
   none: "",
 };
 const LANGUAGE_LABEL: Record<Language, string> = {
@@ -115,6 +118,11 @@ const LEGACY_CHILD_COLORS: Record<string, string> = {
 };
 function displayColor(color: string): string {
   return LEGACY_CHILD_COLORS[color.toLowerCase()] ?? color;
+}
+
+/** 지금까지 읽은 쪽수. 다 읽은 책은 전체 쪽수로 센다. */
+function readPagesOf(record: RecordItem): number {
+  return record.status === "done" ? (record.book.pages ?? record.currentPage) : record.currentPage;
 }
 
 function todayISO(): string {
@@ -405,6 +413,31 @@ export function App() {
 
         {state.data && tab === "shelf" && (
           <>
+            <Leaderboard
+              readers={children.map((c) => ({ id: c.id, name: c.name, color: displayColor(c.color) }))}
+              books={records
+                .filter((r) => r.status !== "want")
+                .map((r) => ({
+                  childId: r.childId,
+                  readDate: r.readDate,
+                  pages: readPagesOf(r),
+                  done: r.status === "done",
+                }))}
+              month={todayISO().slice(0, 7)}
+              selected={selectedChild}
+              onSelect={setPickedChild}
+            />
+            <ReadingNow
+              books={records
+                .filter((r) => r.childId === selectedChild && r.status === "reading")
+                .map((r) => ({ id: r.id, title: r.book.title, currentPage: r.currentPage, pages: r.book.pages }))}
+              color={displayColor(children.find((c) => c.id === selectedChild)?.color ?? "#3e6b5a")}
+              onOpen={setSelectedRecordId}
+              onSaved={(message) => {
+                showToast(message);
+                queryClient.invalidateQueries({ queryKey: ["state"] });
+              }}
+            />
             <BookPile
               key={selectedChild}
               books={records
@@ -413,7 +446,7 @@ export function App() {
                   id: r.id,
                   title: r.book.title,
                   color: coverColor(r.book.title),
-                  readPages: r.status === "done" ? (r.book.pages ?? r.currentPage) : r.currentPage,
+                  readPages: readPagesOf(r),
                   reading: r.status === "reading",
                 }))}
               onOpen={setSelectedRecordId}
@@ -923,7 +956,7 @@ function ProgressBar({
 }) {
   return (
     <div
-      className={`w-full overflow-hidden rounded-full bg-[var(--surface-alt)] ${tall ? "h-3.5" : "h-2"}`}
+      className={`w-full overflow-hidden rounded-full ${tall ? "h-3.5 bg-[var(--border)]" : "h-2 bg-[var(--surface-alt)]"}`}
       role="progressbar"
       aria-valuenow={percent}
       aria-valuemin={0}
@@ -1620,7 +1653,7 @@ function Stars({ value, onChange }: { value: number; onChange?: (v: number) => v
   );
 }
 
-function StatusPicker({ value, onChange }: { value: Status; onChange: (s: Status) => void }) {
+function StatusPicker({ value, onChange }: { value: Status | null; onChange: (s: Status) => void }) {
   return (
     <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-alt)] p-1" role="radiogroup" aria-label="읽기 상태">
       {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
@@ -1802,7 +1835,7 @@ function ConfirmSheet({
   const [publisher, setPublisher] = useState(book?.publisher ?? "");
   const [pages, setPages] = useState(book?.pages ? String(book.pages) : "");
   const [childId, setChildId] = useState(defaultChildId);
-  const [status, setStatus] = useState<Status>("done");
+  const [status, setStatus] = useState<Status | null>(null);
   const [rating, setRating] = useState(0);
   const [currentPage, setCurrentPage] = useState("");
   const [language, setLanguage] = useState<Language>(book?.language ?? "ko");
@@ -1812,7 +1845,7 @@ function ConfirmSheet({
   const [error, setError] = useState("");
 
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (status: Status) =>
       api.saveRecord({
         childId,
         book: {
@@ -1840,13 +1873,19 @@ function ConfirmSheet({
     .filter((c) => lookup.recordedChildIds.includes(c.id))
     .map((c) => c.name);
 
+  const reachedEnd = status === "reading" && Number(pages) > 0 && Number(currentPage) >= Number(pages);
+
   function submit() {
     if (!title.trim()) {
       setError("책 제목을 입력해 주세요.");
       return;
     }
+    if (!status) {
+      setError("다 읽었는지, 읽는 중인지 골라 주세요.");
+      return;
+    }
     setError("");
-    save.mutate();
+    save.mutate(reachedEnd ? "done" : status);
   }
 
   return (
@@ -1890,6 +1929,32 @@ function ConfirmSheet({
         </div>
       </div>
 
+      {/* 읽던 책이 완독으로 잘못 들어가지 않도록 맨 위에서 직접 고르게 한다. */}
+      <div className="mt-5 mb-5">
+        <p className={labelClass}>어디까지 읽었나요?</p>
+        <StatusPicker
+          value={status}
+          onChange={(s) => {
+            setStatus(s);
+            setError("");
+          }}
+        />
+        {status === "reading" && (
+          <div className="mt-3">
+            <CurrentPageField
+              id="confirm-current-page"
+              value={currentPage}
+              onChange={setCurrentPage}
+              totalPages={pages}
+              fieldProps={FIELDS.saveRecord.currentPage}
+            />
+            {reachedEnd && (
+              <p className="mt-2 text-sm font-medium">마지막 쪽이에요. 다 읽은 책으로 꽂을게요.</p>
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="confirm-publisher" className={labelClass}>출판사</label>
@@ -1902,7 +1967,7 @@ function ConfirmSheet({
       </div>
 
       <div className="mt-5">
-        <p className={labelClass}>누가 읽었나요?</p>
+        <p className={labelClass}>누구의 책인가요?</p>
         <ChildPicker children={children} value={childId} onChange={setChildId} />
       </div>
 
@@ -1917,26 +1982,10 @@ function ConfirmSheet({
         </div>
       </div>
 
-      <div className="mt-4">
-        <StatusPicker value={status} onChange={setStatus} />
-      </div>
-
-      {status === "reading" && (
-        <div className="mt-3">
-          <CurrentPageField
-            id="confirm-current-page"
-            value={currentPage}
-            onChange={setCurrentPage}
-            totalPages={pages}
-            fieldProps={FIELDS.saveRecord.currentPage}
-          />
-        </div>
-      )}
-
       <div className="mt-4 grid grid-cols-2 items-end gap-3">
         <div>
           <label htmlFor="confirm-date" className={labelClass}>
-            <span className="inline-flex items-center gap-1"><CalendarDays size={14} /> 읽은 날짜</span>
+            <span className="inline-flex items-center gap-1"><CalendarDays size={14} /> 날짜</span>
           </label>
           <input id="confirm-date" aria-label="읽은 날짜" type="date" value={readDate} max={todayISO()} onChange={(e) => setReadDate(e.target.value)} className={inputClass} />
         </div>
@@ -2208,6 +2257,20 @@ function RecordSheet({
           </div>
         )}
 
+        {record.status === "done" && (
+          <button
+            type="button"
+            onClick={() => {
+              setStatus("reading");
+              setCurrentPage("");
+              setEditing(true);
+            }}
+            className="mt-4 w-full rounded-2xl border border-[var(--border)] py-2.5 text-base font-semibold"
+          >
+            아직 다 안 읽었어요 (읽는 중으로 바꾸기)
+          </button>
+        )}
+
         {record.memo && (
           <p className="mt-4 rounded-xl border-l-2 border-[var(--brass)] bg-[var(--surface-alt)] px-4 py-3 font-display leading-relaxed">
             “{record.memo}”
@@ -2275,6 +2338,16 @@ function RecordSheet({
         <ChevronLeft size={16} /> 돌아가기
       </button>
       <div className="space-y-3">
+        <StatusPicker value={status} onChange={setStatus} />
+        {status === "reading" && (
+          <CurrentPageField
+            id="edit-current-page"
+            value={currentPage}
+            onChange={setCurrentPage}
+            totalPages={pages}
+            fieldProps={FIELDS.updateRecord.currentPage}
+          />
+        )}
         <div>
           <label htmlFor="edit-title" className={labelClass}>제목</label>
           <input id="edit-title" {...FIELDS.updateRecord.title} value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
@@ -2301,16 +2374,6 @@ function RecordSheet({
           <p className={labelClass}>분야</p>
           <CategoryPicker value={category} onChange={setCategory} />
         </div>
-        <StatusPicker value={status} onChange={setStatus} />
-        {status === "reading" && (
-          <CurrentPageField
-            id="edit-current-page"
-            value={currentPage}
-            onChange={setCurrentPage}
-            totalPages={pages}
-            fieldProps={FIELDS.updateRecord.currentPage}
-          />
-        )}
         <div className="grid grid-cols-2 items-end gap-3">
           <div>
             <label htmlFor="edit-date" className={labelClass}>읽은 날짜</label>

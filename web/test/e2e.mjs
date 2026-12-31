@@ -47,12 +47,19 @@ await context.route(/openlibrary\.org\/api/, (r) => {
     : {};
   return r.fulfill({ json: body, headers: { "access-control-allow-origin": "*" } });
 });
-await context.route(/aladin\.co\.kr\/ttb/, (r) => {
-  const q = new URL(r.request().url()).searchParams;
-  assert.equal(q.get("ttbkey"), "ttbtest");
-  const item = { title: "아몬드", author: "손원평 (지은이)", publisher: "창비", isbn13: q.get("ItemId"), categoryName: "국내도서>청소년>청소년 소설", subInfo: { itemPage: 263 } };
-  return r.fulfill({ contentType: "text/javascript", body: `${q.get("callback")}(true, ${JSON.stringify({ item: [item] })})` });
-});
+async function useLibrary(target) {
+  if (process.env.LIVE) return;
+  await target.route(/functions\/v1\/book-lookup/, (r) => {
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers });
+    const isbn = new URL(r.request().url()).searchParams.get("isbn");
+    const book = isbn === "9791198363503"
+      ? { title: "아몬드", author: "손원평", publisher: "다즐링", pages: 307, category: "이야기·문학" }
+      : null;
+    return r.fulfill({ json: { book }, headers });
+  });
+}
+await useLibrary(context);
 await context.route(/fonts\.googleapis|jsdelivr/, (r) => r.continue().catch(() => {}));
 
 // 가족 책장 서버. LIVE=1이면 진짜 Supabase를 쓰고, 아니면 같은 규칙의 가짜를 쓴다.
@@ -80,7 +87,7 @@ async function setOffline(target, off) {
 }
 async function useFamilyServer(target) {
   if (process.env.LIVE) return;
-  await target.route(/supabase\.co/, (r) => {
+  await target.route(/supabase\.co\/rest/, (r) => {
     // 가로챈 요청은 setOffline을 따르지 않으므로 직접 끊는다.
     if (offline.has(target)) return r.abort("internetdisconnected");
     const name = new URL(r.request().url()).pathname.split("/").pop();
@@ -102,7 +109,10 @@ async function typeIsbn(isbn) {
   await page.getByLabel("ISBN 직접 입력").fill(isbn);
   await page.getByRole("button", { name: "찾기", exact: true }).click();
 }
-const save = () => page.getByRole("button", { name: "책장에 꽂기", exact: true }).click();
+const save = async () => {
+  await page.getByRole("radio", { name: "다 읽었어요" }).click();
+  await page.getByRole("button", { name: "책장에 꽂기", exact: true }).click();
+};
 
 try {
   await step("첫 화면에서 책장 만들기", async () => {
@@ -142,19 +152,17 @@ try {
     await page.getByRole("button", { name: "스캔 닫기" }).click();
   });
 
-  await step("알라딘 키를 넣으면 한글책 정보가 채워진다", async () => {
+  await step("한글책 정보가 국립중앙도서관에서 채워진다", async () => {
     await page.getByRole("button", { name: "백업과 설정" }).click();
-    await page.getByLabel("알라딘 키").fill("ttbtest");
-    await page.getByRole("button", { name: "저장", exact: true }).click();
-    await page.getByText("저장했어요").waitFor();
     await shot("5-settings");
     await page.getByRole("button", { name: "닫기" }).click();
     await typeIsbn("9791198363503");
-    await page.getByText("알라딘에서 찾았어요").waitFor();
+    await page.getByText("국립중앙도서관에서 찾았어요").waitFor();
     assert.equal(await page.getByLabel("저자", { exact: true }).inputValue(), "손원평");
-    assert.equal(await page.getByLabel("쪽수").inputValue(), "263");
+    assert.equal(await page.getByLabel("쪽수").inputValue(), "307");
     await save();
     await page.getByRole("button", { name: "아몬드 기록 보기" }).waitFor();
+    await page.getByRole("button", { name: "좋아!" }).click(); // 분야가 채워져 새 배지를 받는다
   });
 
   for (const [mode, file, title] of [["바코드", "barcode", "바코드 사진"], ["ISBN 숫자", "isbn-text", "ISBN 숫자 사진"]]) {
@@ -180,7 +188,7 @@ try {
 
   await step("새로고침해도 남아 있고, 백업·삭제·복원이 된다", async () => {
     await page.reload();
-    await page.getByText("3권 ·").waitFor();
+    await page.getByText("다 읽은 책 3권").waitFor();
     await page.getByRole("button", { name: "책더미 톡 치기" }).click();
     await page.waitForTimeout(1200);
     await page.getByLabel("읽은 만큼 쌓인 책더미").scrollIntoViewIfNeeded();
@@ -199,8 +207,42 @@ try {
     await page.getByLabel("백업 파일").setInputFiles({ name: "b.json", mimeType: "application/json", buffer: readFileSync(file) });
     await page.getByText("테스트의 기록 3권을 불러올까요?").waitFor();
     await page.getByRole("button", { name: "불러오기", exact: true }).click();
-    await page.getByText("3권 ·").waitFor();
+    await page.getByText("다 읽은 책 3권").waitFor();
   });
+  await step("읽던 책은 완독으로 세지 않고, 쪽수를 이어서 적는다", async () => {
+    await typeIsbn("9791161571188");
+    await page.getByLabel("제목", { exact: true }).fill("읽던 책");
+    await page.getByRole("button", { name: "책장에 꽂기", exact: true }).click();
+    await page.getByText("다 읽었는지, 읽는 중인지 골라 주세요").waitFor();
+    await page.getByRole("radio", { name: "읽는 중" }).click();
+    await page.getByLabel("쪽수", { exact: true }).fill("200");
+    await page.getByLabel("지금까지 읽은 쪽수").fill("50");
+    await page.waitForTimeout(300);
+    await shot("10-reading-save");
+    await page.getByRole("button", { name: "책장에 꽂기", exact: true }).click();
+    await page.getByText("다 읽은 책 3권 · 읽는 중 1권").waitFor();
+    const now = page.getByRole("region", { name: /읽는 중인 책 1권/ });
+    await now.getByText("25%").waitFor();
+    await now.getByLabel("읽던 책 지금까지 읽은 쪽수").fill("120");
+    await now.getByRole("button", { name: "쪽수 저장" }).click();
+    await now.getByText("60%").waitFor();
+    await page.waitForTimeout(1200);
+    await now.scrollIntoViewIfNeeded();
+    await shot("11-reading-now");
+    // 마지막 쪽을 적으면 완독이 되고, 잘못 완독한 책은 되돌릴 수 있다
+    await now.getByLabel("읽던 책 지금까지 읽은 쪽수").fill("200");
+    await now.getByRole("button", { name: "쪽수 저장" }).click();
+    await page.getByText("다 읽은 책 4권").waitFor();
+    await page.waitForTimeout(1700);
+    const party = page.getByRole("button", { name: "좋아!" });
+    if (await party.isVisible()) await party.click();
+    await page.getByRole("button", { name: "읽던 책 기록 보기" }).click();
+    await page.getByRole("button", { name: /아직 다 안 읽었어요/ }).click();
+    await page.getByLabel("지금까지 읽은 쪽수").fill("90");
+    await page.getByRole("button", { name: /저장|수정/ }).last().click();
+    await page.getByText("다 읽은 책 3권 · 읽는 중 1권").waitFor();
+  });
+
   await step("가족 책장: 두 기기가 합쳐지고 서로 맞춰진다", async () => {
     await page.getByRole("button", { name: "백업과 설정" }).click();
     await page.getByRole("button", { name: "가족 책장 만들기" }).click();
@@ -213,7 +255,7 @@ try {
     // 이미 기록이 있는 두 번째 폰
     const other = await browser.newContext({ ...devices["Pixel 7"], defaultBrowserType: undefined, locale: "ko-KR" });
     await useFamilyServer(other);
-    await other.route(/kyobobook|openlibrary|aladin/, (r) => r.abort());
+    await other.route(/kyobobook|openlibrary|book-lookup/, (r) => r.abort());
     // 가짜 카메라가 바코드를 먼저 읽어 직접 입력을 가로채지 않게 끈다
     await other.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("off", "NotAllowedError"));
@@ -226,6 +268,7 @@ try {
       await target.getByLabel("ISBN 직접 입력").fill(isbn);
       await target.getByRole("button", { name: "찾기", exact: true }).click();
       await target.getByLabel("제목", { exact: true }).fill(title);
+      await target.getByRole("radio", { name: "다 읽었어요" }).click();
       await target.getByRole("button", { name: "책장에 꽂기", exact: true }).click();
       await target.getByRole("button", { name: `${title} 기록 보기` }).waitFor();
       await target.waitForTimeout(1700);
@@ -242,7 +285,7 @@ try {
     await phone.getByTestId("family-code").waitFor();
     await phone.getByRole("button", { name: "닫기" }).click();
     await phone.getByRole("tab", { name: "테스트", exact: true }).click();
-    await phone.getByText("3권 ·").waitFor();
+    await phone.getByText("다 읽은 책 3권").waitFor();
     // 이 폰에는 없던 표지도 가족 책장에서 받아 온다
     await phone.getByAltText("아몬드 표지").first().waitFor();
     await phone.getByText("가족 책장과 맞춰졌어요").waitFor();
@@ -252,6 +295,15 @@ try {
     await wake(page);
     await page.getByRole("tab", { name: "동생", exact: true }).click();
     await page.getByRole("button", { name: "동생 책 기록 보기" }).waitFor();
+
+    // 두 사람이 되면 읽은 쪽수 순위표가 생기고, 누르면 그 사람 책장으로 간다
+    const ranks = page.getByRole("region", { name: "누가 제일 많이 읽었을까?" });
+    assert.match(await ranks.getByRole("listitem").first().getByRole("button").getAttribute("aria-label"), /^1위 테스트 [\d,]+쪽/);
+    assert.match(await ranks.getByRole("listitem").nth(1).getByRole("button").getAttribute("aria-label"), /^2위 동생 0쪽/);
+    await ranks.getByText("쪽수가 비어 있는 책").waitFor();
+    await ranks.getByRole("button", { name: "이번 달" }).click();
+    await ranks.getByRole("button", { name: /테스트/ }).click();
+    await page.getByRole("button", { name: "아몬드 기록 보기" }).waitFor();
 
     // 인터넷이 끊긴 사이 두 폰이 같은 책장에 따로 기록해도 둘 다 남는다
     await setOffline(other, true);

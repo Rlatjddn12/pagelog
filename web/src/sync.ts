@@ -10,11 +10,10 @@ import type { ActionsModule, Ctx } from "@hatch/space-sdk";
 import type { api } from "../client/src/api";
 import { Actions } from "../server/src/actions";
 import * as schema from "../server/src/schema";
+import { PUBLIC_KEY, SUPABASE_URL } from "./supabase";
 import { applyTo, blobs, exclusive, fromBase64, missingCovers, read, toBase64, withDb, write } from "./store";
 
-const URL_BASE = "https://hbimfywxdkawuctvbodn.supabase.co/rest/v1/rpc/";
-// 앱에 넣어 공개해도 되는 키. 이 키만으로는 어떤 표도 읽을 수 없고 가족 코드가 있어야 한다.
-const PUBLIC_KEY = "sb_publishable_jaw1NH-yMlV_mv0JzQRklQ_MW75N_88";
+const URL_BASE = `${SUPABASE_URL}/rest/v1/rpc/`;
 
 type Family = { code: string; version: number; base: Uint8Array };
 type Pending = { name: string; args: Record<string, unknown>; result: unknown };

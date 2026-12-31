@@ -267,3 +267,10 @@ button.pile-book { transition: translate 0.2s ease-out, scale 0.16s, filter 0.16
   .party[open], .medal-pop, .pile-wave { animation: none; }
   .confetti { display: none; }
 }
+
+/* 순위표 막대: 처음엔 왼쪽에서 자라고, 쪽수가 바뀌면 이어서 늘어난다 */
+@keyframes rank-grow { from { width: 0; min-width: 0; } }
+.rank-bar { animation: rank-grow 0.9s cubic-bezier(0.2, 0.9, 0.3, 1); transition: width 0.7s cubic-bezier(0.2, 0.9, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .rank-bar { animation: none; transition: none; }
+}
