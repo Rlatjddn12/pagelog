@@ -47,6 +47,7 @@ import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { BookPile } from "./BookPile";
 import { Confetti } from "./Confetti";
+import { Leaderboard } from "./Leaderboard";
 import { platform } from "./platform";
 import { Scanner } from "./Scanner";
 
@@ -72,6 +73,7 @@ const SOURCE_LABEL: Record<Lookup["source"], string> = {
   naver: "네이버 도서에서 찾았어요",
   googlebooks: "Google Books에서 찾았어요",
   openlibrary: "OpenLibrary에서 찾았어요",
+  nlk: "국립중앙도서관에서 찾았어요",
   none: "",
 };
 const LANGUAGE_LABEL: Record<Language, string> = {
@@ -115,6 +117,11 @@ const LEGACY_CHILD_COLORS: Record<string, string> = {
 };
 function displayColor(color: string): string {
   return LEGACY_CHILD_COLORS[color.toLowerCase()] ?? color;
+}
+
+/** 지금까지 읽은 쪽수. 다 읽은 책은 전체 쪽수로 센다. */
+function readPagesOf(record: RecordItem): number {
+  return record.status === "done" ? (record.book.pages ?? record.currentPage) : record.currentPage;
 }
 
 function todayISO(): string {
@@ -405,6 +412,20 @@ export function App() {
 
         {state.data && tab === "shelf" && (
           <>
+            <Leaderboard
+              readers={children.map((c) => ({ id: c.id, name: c.name, color: displayColor(c.color) }))}
+              books={records
+                .filter((r) => r.status !== "want")
+                .map((r) => ({
+                  childId: r.childId,
+                  readDate: r.readDate,
+                  pages: readPagesOf(r),
+                  done: r.status === "done",
+                }))}
+              month={todayISO().slice(0, 7)}
+              selected={selectedChild}
+              onSelect={setPickedChild}
+            />
             <BookPile
               key={selectedChild}
               books={records
@@ -413,7 +434,7 @@ export function App() {
                   id: r.id,
                   title: r.book.title,
                   color: coverColor(r.book.title),
-                  readPages: r.status === "done" ? (r.book.pages ?? r.currentPage) : r.currentPage,
+                  readPages: readPagesOf(r),
                   reading: r.status === "reading",
                 }))}
               onOpen={setSelectedRecordId}

@@ -15,6 +15,7 @@ import { keepInSync } from "./sync";
 
 setActionRunner(runAction);
 platform.updatesItself = true;
+localStorage.removeItem("pagelog.aladinKey"); // 종료된 알라딘 API용 키
 
 
 function Root() {

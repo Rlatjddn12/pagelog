@@ -26,4 +26,20 @@ export async function addSamples() {
       readDate: `${month}0${i + 1}`,
     });
   }
+  // 순위표를 볼 수 있게 다른 가족도 넣는다.
+  for (const [name, color, title, pages] of [
+    ["하늘", "#3e6b5a", "로빈슨 크루소", 910],
+    ["바다", "#46586e", "피노키오", 310],
+  ] as const) {
+    const added = (await runAction("addChild", { name, color })) as { child: { id: number } };
+    await runAction("saveRecord", {
+      childId: added.child.id,
+      book: { isbn: null, title, author: "", publisher: "", pages, description: "", language: "ko", category: "이야기·문학", coverBlobKey: null },
+      status: "done",
+      rating: 4,
+      currentPage: 0,
+      memo: "",
+      readDate: `${month}01`,
+    });
+  }
 }

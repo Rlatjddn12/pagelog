@@ -1,19 +1,11 @@
 // 브라우저용 책 정보 조회.
 //
 // server/src/actions.ts의 조회는 서점 웹페이지를 읽어 오는데, 브라우저는 다른
-// 사이트의 페이지를 읽을 수 없다. 그래서 브라우저에 열려 있는 곳만 쓴다:
-//   알라딘 Open API(개인 키가 있을 때) → OpenLibrary, 표지는 교보문고로 보충.
+// 사이트의 페이지를 읽을 수 없다. 그래서 열려 있는 공개 자료만 쓴다:
+//   한글책은 국립중앙도서관, 외국 원서는 OpenLibrary, 표지는 교보문고로 보충.
 import { detectLanguage, mapCategory } from "../server/src/actions";
 import { blobs } from "./store";
-
-const KEY_NAME = "pagelog.aladinKey";
-export function getAladinKey(): string {
-  return localStorage.getItem(KEY_NAME) ?? "";
-}
-export function setAladinKey(key: string) {
-  if (key) localStorage.setItem(KEY_NAME, key);
-  else localStorage.removeItem(KEY_NAME);
-}
+import { FUNCTION_KEY, SUPABASE_URL } from "./supabase";
 
 type Draft = {
   isbn: string;
@@ -29,70 +21,15 @@ type Draft = {
 };
 type Found = Omit<Draft, "isbn" | "language" | "coverBlobKey" | "coverUrl"> & { cover?: string };
 
-type AladinResponse = {
-  errorCode?: number;
-  item?: {
-    title?: string;
-    author?: string;
-    publisher?: string;
-    description?: string;
-    categoryName?: string;
-    cover?: string;
-    isbn13?: string;
-    subInfo?: { itemPage?: number };
-  }[];
-};
-
-let jsonpId = 0;
-// 알라딘 API는 CORS를 열어 두지 않아 공식 지원하는 콜백(JSONP) 방식으로 부른다.
-function aladinRequest(isbn: string, key: string): Promise<AladinResponse> {
-  return new Promise((resolve, reject) => {
-    const name = `__pagelogAladin${++jsonpId}`;
-    const scope = window as unknown as Record<string, unknown>;
-    const script = document.createElement("script");
-    const finish = (run: () => void) => {
-      clearTimeout(timer);
-      script.remove();
-      // 시간 초과 뒤 늦게 도착한 응답이 오류를 내지 않게 빈 함수로 남겨 둔다.
-      scope[name] = () => undefined;
-      run();
-    };
-    const timer = setTimeout(() => finish(() => reject(new Error("aladin timeout"))), 10000);
-    scope[name] = (_ok: boolean, data: AladinResponse) => finish(() => resolve(data));
-    script.onerror = () => finish(() => reject(new Error("aladin network")));
-    const params = new URLSearchParams({
-      ttbkey: key,
-      itemIdType: "ISBN13",
-      ItemId: isbn,
-      output: "js",
-      Version: "20131101",
-      Cover: "Big",
-      callback: name,
-    });
-    script.src = `https://www.aladin.co.kr/ttb/api/ItemLookUp.aspx?${params}`;
-    document.head.append(script);
+/** 한글책: 국립중앙도서관 자료를 Supabase 함수(supabase/functions/book-lookup)를 거쳐 받는다. */
+async function fromNationalLibrary(isbn: string): Promise<Found | null> {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/book-lookup?isbn=${isbn}`, {
+    headers: { authorization: `Bearer ${FUNCTION_KEY}` },
+    signal: AbortSignal.timeout(12000),
   });
-}
-
-function decode(text = ""): string {
-  return (new DOMParser().parseFromString(text, "text/html").body.textContent ?? "").trim();
-}
-
-async function fromAladin(isbn: string): Promise<Found | null> {
-  const key = getAladinKey();
-  if (!key) return null;
-  const item = (await aladinRequest(isbn, key)).item?.[0];
-  if (!item?.title || (item.isbn13 && item.isbn13 !== isbn)) return null;
-  return {
-    title: decode(item.title),
-    // "손원평 (지은이), 홍길동 (그림)" → "손원평, 홍길동"
-    author: decode(item.author).replace(/\s*\([^)]*\)/g, ""),
-    publisher: decode(item.publisher),
-    pages: item.subInfo?.itemPage || null,
-    description: decode(item.description),
-    category: mapCategory(decode(item.categoryName)),
-    cover: item.cover?.replace(/\/cover(sum|\d*)\//, "/cover500/").replace(/^http:/, "https:"),
-  };
+  if (!res.ok) throw new Error("nlk");
+  const { book } = (await res.json()) as { book: Omit<Found, "description"> | null };
+  return book && { ...book, description: "" };
 }
 
 async function fromOpenLibrary(isbn: string): Promise<Found | null> {
@@ -146,13 +83,14 @@ async function saveCover(isbn: string, source: string, url: string) {
 }
 
 export async function lookupOnWeb(isbn: string) {
-  const [aladin, openLibrary] = await Promise.all([
-    fromAladin(isbn).catch(() => null),
+  const korean = /^(97889|97911)/.test(isbn);
+  const [library, openLibrary] = await Promise.all([
+    // 국립중앙도서관에는 외국 원서가 거의 없어 한국에서 나온 책만 묻는다.
+    korean ? fromNationalLibrary(isbn).catch(() => null) : null,
     fromOpenLibrary(isbn).catch(() => null),
   ]);
-  const primary = aladin ?? openLibrary;
+  const primary = library ?? openLibrary;
   const cover =
-    (aladin?.cover && (await saveCover(isbn, "aladin", aladin.cover))) ||
     (await saveCover(isbn, "kyobo", `https://contents.kyobobook.co.kr/sih/fit-in/458x0/pdt/${isbn}.jpg`)) ||
     (openLibrary?.cover && (await saveCover(isbn, "openlibrary", openLibrary.cover))) ||
     null;
@@ -168,7 +106,7 @@ export async function lookupOnWeb(isbn: string) {
           description: (primary?.description ?? "").slice(0, 2000),
           language: primary
             ? detectLanguage(primary.title)
-            : /^(97889|97911)/.test(isbn)
+            : korean
               ? "ko"
               : "en",
           category: primary?.category || openLibrary?.category || "",
@@ -178,7 +116,7 @@ export async function lookupOnWeb(isbn: string) {
       : null;
   return {
     found: primary !== null,
-    source: aladin ? ("aladin" as const) : openLibrary ? ("openlibrary" as const) : ("none" as const),
+    source: library ? ("nlk" as const) : openLibrary ? ("openlibrary" as const) : ("none" as const),
     isbn,
     book,
     recordedChildIds: [] as number[],
