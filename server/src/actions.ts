@@ -900,7 +900,7 @@ export function mapCategory(raw: string): string {
   return "";
 }
 
-// 처음 한 번만, 대화에서 확인된 프로필(성우·연아·수영)을 만든다.
+// 처음 한 번만, 대화에서 확인된 프로필(성우·연아·수영·명석)을 만든다.
 // 이후에는 사용자가 지워도 다시 만들지 않는다(settings 플래그).
 async function seedChildrenOnce(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
@@ -915,35 +915,42 @@ async function seedChildrenOnce(ctx: Ctx) {
         { name: "성우", color: CHILD_COLORS[0] ?? "#a44a3f" },
         { name: "연아", color: CHILD_COLORS[1] ?? "#3e6b5a" },
         { name: "수영", color: CHILD_COLORS[2] ?? "#b08d3e" },
+        { name: "명석", color: CHILD_COLORS[3] ?? "#46586e" },
       ]),
       db.insert(schema.settings).values([
         { key: "seeded_children", value: "1" },
         { key: "seeded_suyeong", value: "1" },
+        { key: "seeded_myeongseok", value: "1" },
       ]),
     ]);
     return;
   }
-  // 이미 성우·연아가 있는 기존 데이터에는 수영 프로필만 한 번 추가한다.
-  const suyeongFlag = await db
+  // 이미 프로필이 있는 기존 데이터에는 뒤늦게 확인된 프로필(수영·명석)만
+  // 한 번씩 추가한다. 명석은 2026-12-31에 사라졌다는 신고로 복원한다.
+  await ensureProfileOnce(ctx, "수영", CHILD_COLORS[2] ?? "#b08d3e", "seeded_suyeong");
+  await ensureProfileOnce(ctx, "명석", CHILD_COLORS[3] ?? "#46586e", "seeded_myeongseok");
+}
+
+async function ensureProfileOnce(ctx: Ctx, name: string, color: string, flagKey: string) {
+  const db = ctx.db<typeof schema>();
+  const flag = await db
     .select()
     .from(schema.settings)
-    .where(eq(schema.settings.key, "seeded_suyeong"))
+    .where(eq(schema.settings.key, flagKey))
     .limit(1);
-  if (suyeongFlag[0]) return;
+  if (flag[0]) return;
   const existing = await db
     .select()
     .from(schema.children)
-    .where(eq(schema.children.name, "수영"))
+    .where(eq(schema.children.name, name))
     .limit(1);
   if (existing[0]) {
-    await db.insert(schema.settings).values({ key: "seeded_suyeong", value: "1" });
+    await db.insert(schema.settings).values({ key: flagKey, value: "1" });
     return;
   }
   await db.batch([
-    db
-      .insert(schema.children)
-      .values({ name: "수영", color: CHILD_COLORS[2] ?? "#b08d3e" }),
-    db.insert(schema.settings).values({ key: "seeded_suyeong", value: "1" }),
+    db.insert(schema.children).values({ name, color }),
+    db.insert(schema.settings).values({ key: flagKey, value: "1" }),
   ]);
 }
 

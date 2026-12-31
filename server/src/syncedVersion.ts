@@ -20,7 +20,7 @@ export const SYNCED_FILE_HASHES: Record<string, string> = {
   "client/src/platform.ts": "72cd85aed08ae229d5c69bb3d35526cde0138a4b0b3e2f1eabc0ac060e061718",
   "client/src/recognizers.ts": "45c6ea77fe488e6d076f6524f2a95eed897707f652e52d9a4c995b506af4d5e4",
   "client/src/theme.css": "c4425030c7dbc363b40de429c2051f7152a6a3acbf13854db3e0ea0516b494f0",
-  "server/src/actions.ts": "132f6244c84f5b01103147ae6b96011bf0bf58f9a62c7a81f7bb605b96884627",
+  "server/src/actions.ts": "1e324c69b4df0c8a2d696737d9a246ed184f5801824638cb92865d77aa5d9b11",
   "server/src/schema.ts": "aa601a0b290231197fd2811931a2e37bfdff71f2302e3c462fb70e4b06972463",
   "space.json": "29505c3f1e1095c467d9613683b3d8d93622ea5db54965a3551c7832f7dde335",
   "tsconfig.base.json": "1000b5fb48cee172a53a1ad37c821330b3f48b227f4fc580070b393e1d80ba1f",
