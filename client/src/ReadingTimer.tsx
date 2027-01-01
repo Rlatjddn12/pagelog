@@ -3,8 +3,13 @@
 // 서버에 시작 시점이 남아 있어 다시 열면 이어서 흐른다.
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Play, Square, Timer, X } from "lucide-react";
+import { FastForward, Play, Square, Timer, X } from "lucide-react";
 import { api, type ApiResponse } from "./api";
+import {
+  HyperlapseGallery,
+  HyperlapseRecorder,
+  type HyperlapseItem,
+} from "./Hyperlapse";
 
 export type ReadingSession = ApiResponse<typeof api, "getState">["sessions"][number];
 
@@ -39,13 +44,16 @@ export function ReadingTimer({
   childId,
   color,
   sessions,
+  hyperlapses,
   onChanged,
 }: {
   childId: number;
   color: string;
   sessions: ReadingSession[];
+  hyperlapses: HyperlapseItem[];
   onChanged: (message: string) => void;
 }) {
+  const [hyperlapseOpen, setHyperlapseOpen] = useState(false);
   const mine = sessions.filter((s) => s.childId === childId);
   const running = mine.find((s) => s.running) ?? null;
 
@@ -163,6 +171,30 @@ export function ReadingTimer({
           <Play size={22} fill="currentColor" aria-hidden />
           읽기 시작
         </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setHyperlapseOpen(true)}
+        className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] px-6 py-2.5 font-display text-lg tracking-wide"
+      >
+        <FastForward size={19} className="text-[var(--brass)]" aria-hidden />
+        {running ? "하이퍼랩스 켜기" : "하이퍼랩스로 찍으며 읽기"}
+      </button>
+
+      <HyperlapseGallery
+        items={hyperlapses.filter((h) => h.childId === childId)}
+        onChanged={onChanged}
+      />
+
+      {hyperlapseOpen && (
+        <HyperlapseRecorder
+          childId={childId}
+          color={color}
+          timerRunning={running !== null}
+          onClose={() => setHyperlapseOpen(false)}
+          onChanged={onChanged}
+        />
       )}
     </section>
   );

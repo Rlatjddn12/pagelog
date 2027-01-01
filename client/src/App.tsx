@@ -229,6 +229,7 @@ export function App() {
   const children = state.data?.children ?? [];
   const records = state.data?.records ?? [];
   const sessions = state.data?.sessions ?? [];
+  const hyperlapses = state.data?.hyperlapses ?? [];
   // '모두' 없이 항상 한 사람씩 본다. 고른 사람이 없거나 지워졌으면 첫 사람으로.
   const selectedChild: number | "all" =
     pickedChild !== null && children.some((c) => c.id === pickedChild)
@@ -422,6 +423,7 @@ export function App() {
                 childId={selectedChild}
                 color={displayColor(childById.get(selectedChild)!.color)}
                 sessions={sessions}
+                hyperlapses={hyperlapses}
                 onChanged={(message) => {
                   showToast(message);
                   queryClient.invalidateQueries({ queryKey: ["state"] });

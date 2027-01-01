@@ -24,6 +24,7 @@ const WATCHED_FILES = [
   "client/src/App.tsx",
   "client/src/BookPile.tsx",
   "client/src/Confetti.tsx",
+  "client/src/Hyperlapse.tsx",
   "client/src/Leaderboard.tsx",
   "client/src/ReadingNow.tsx",
   "client/src/ReadingTimer.tsx",
@@ -45,6 +46,7 @@ const WATCHED_FILES = [
   "drizzle/0002_reading_records_schema.sql",
   "drizzle/0003_add_language_category_current_page.sql",
   "drizzle/0004_add_reading_sessions_timer.sql",
+  "drizzle/0005_add_hyperlapses.sql",
   "drizzle/meta/_journal.json",
   "scripts/update-synced-version.mjs",
 ];

@@ -59,6 +59,21 @@ export const readingSessions = sqliteTable("reading_sessions", {
     .$defaultFn(() => new Date()),
 });
 
+// 독서 하이퍼랩스 한 편: 읽는 동안 몇 초 간격으로 찍은 화면을 짧은 영상으로
+// 이어 붙인 것. 영상 바이트는 blob에 두고 DB에는 키만 적는다. seconds는
+// 실제 읽은 시간, date는 찍은 날(기기 날짜)이다.
+export const hyperlapses = sqliteTable("hyperlapses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  childId: integer("child_id").notNull(),
+  date: text("date").notNull(),
+  seconds: integer("seconds").notNull().default(0),
+  videoBlobKey: text("video_blob_key").notNull(),
+  mimeType: text("mime_type").notNull().default("video/webm"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

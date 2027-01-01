@@ -90,14 +90,26 @@ const sessionSchema = z.object({
   seconds: z.number(),
 });
 
+// 독서 하이퍼랩스 한 편. videoUrl은 blob 주소로, 못 불러오면 null이다.
+const hyperlapseSchema = z.object({
+  id: z.number(),
+  childId: z.number(),
+  date: z.string(),
+  seconds: z.number(),
+  mimeType: z.string(),
+  videoUrl: z.string().nullable(),
+});
+
 export const Actions = {
   getState: defineAction({
-    description: "아이 목록, 전체 독서 기록(책 정보·표지 포함), 독서 타이머 기록을 최신순으로 가져온다.",
+    description:
+      "아이 목록, 전체 독서 기록(책 정보·표지 포함), 독서 타이머 기록, 독서 하이퍼랩스 영상을 최신순으로 가져온다.",
     request: z.object({}),
     response: z.object({
       children: z.array(childSchema),
       records: z.array(recordSchema),
       sessions: z.array(sessionSchema),
+      hyperlapses: z.array(hyperlapseSchema),
     }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
@@ -115,6 +127,11 @@ export const Actions = {
         .from(schema.readingSessions)
         .orderBy(desc(schema.readingSessions.id))
         .limit(3000);
+      const hyperlapseRows = await db
+        .select()
+        .from(schema.hyperlapses)
+        .orderBy(desc(schema.hyperlapses.id))
+        .limit(500);
 
       const coverUrlByKey = new Map<string, string>();
       await Promise.all(
@@ -129,8 +146,27 @@ export const Actions = {
         ),
       );
 
+      const videoUrlByKey = new Map<string, string>();
+      await Promise.all(
+        hyperlapseRows.map(async (h) => {
+          try {
+            videoUrlByKey.set(h.videoBlobKey, await ctx.blobs.getUrl(h.videoBlobKey));
+          } catch {
+            // 영상을 못 불러오면 재생 없이 목록에만 남긴다.
+          }
+        }),
+      );
+
       return {
         children: childRows.map((c) => ({ id: c.id, name: c.name, color: c.color })),
+        hyperlapses: hyperlapseRows.map((h) => ({
+          id: h.id,
+          childId: h.childId,
+          date: h.date,
+          seconds: h.seconds,
+          mimeType: h.mimeType,
+          videoUrl: videoUrlByKey.get(h.videoBlobKey) ?? null,
+        })),
         sessions: sessionRows.map((s) => ({
           id: s.id,
           childId: s.childId,
@@ -593,7 +629,7 @@ export const Actions = {
   }),
 
   deleteChild: defineAction({
-    description: "아이 프로필과 그 아이의 독서 기록·타이머 기록을 모두 삭제한다.",
+    description: "아이 프로필과 그 아이의 독서 기록·타이머 기록·하이퍼랩스를 모두 삭제한다.",
     request: z.object({ childId: z.number().int().positive() }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
@@ -603,6 +639,7 @@ export const Actions = {
         db
           .delete(schema.readingSessions)
           .where(eq(schema.readingSessions.childId, args.childId)),
+        db.delete(schema.hyperlapses).where(eq(schema.hyperlapses.childId, args.childId)),
         db.delete(schema.children).where(eq(schema.children.id, args.childId)),
       ]);
       ctx.invalidateQueries();
@@ -671,6 +708,71 @@ export const Actions = {
           .where(eq(schema.readingSessions.id, running.id));
         ctx.invalidateQueries();
       }
+      return { ok: true };
+    },
+  }),
+
+  saveHyperlapse: defineAction({
+    description:
+      "읽는 동안 찍은 하이퍼랩스 영상을 아이 기록으로 저장한다. 영상은 base64로 받아 blob에 보관한다.",
+    request: z.object({
+      childId: z.number().int().positive(),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      seconds: z.number().int().min(0).max(86400),
+      mimeType: z.enum(["video/webm", "video/mp4"]),
+      dataBase64: z.string().min(1).max(40_000_000),
+    }),
+    response: z.object({ hyperlapse: hyperlapseSchema }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const child = await db
+        .select()
+        .from(schema.children)
+        .where(eq(schema.children.id, args.childId))
+        .limit(1);
+      if (!child[0]) throw new Error("아이를 찾지 못했어요.");
+      const bytes = Uint8Array.from(atob(args.dataBase64), (c) => c.charCodeAt(0));
+      if (bytes.byteLength < 1024 || bytes.byteLength > 30_000_000) {
+        throw new Error("영상 크기가 맞지 않아 저장하지 못했어요.");
+      }
+      const ext = args.mimeType === "video/mp4" ? "mp4" : "webm";
+      const key = `hyperlapses/${args.childId}-${Date.now()}.${ext}`;
+      await ctx.blobs.put(key, bytes, { contentType: args.mimeType });
+      const [inserted] = await db
+        .insert(schema.hyperlapses)
+        .values({
+          childId: args.childId,
+          date: args.date,
+          seconds: args.seconds,
+          videoBlobKey: key,
+          mimeType: args.mimeType,
+        })
+        .returning();
+      if (!inserted) throw new Error("하이퍼랩스를 저장하지 못했어요.");
+      ctx.invalidateQueries();
+      return {
+        hyperlapse: {
+          id: inserted.id,
+          childId: inserted.childId,
+          date: inserted.date,
+          seconds: inserted.seconds,
+          mimeType: inserted.mimeType,
+          videoUrl: await ctx.blobs.getUrl(key).catch(() => null),
+        },
+      };
+    },
+  }),
+
+  deleteHyperlapse: defineAction({
+    description: "저장된 독서 하이퍼랩스 영상 한 편을 삭제한다.",
+    request: z.object({ hyperlapseId: z.number().int().positive() }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      await db
+        .delete(schema.hyperlapses)
+        .where(eq(schema.hyperlapses.id, args.hyperlapseId));
+      ctx.invalidateQueries();
       return { ok: true };
     },
   }),
